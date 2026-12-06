@@ -18,6 +18,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ICashBalanceRepository, CashBalanceRepository>();
         services.AddScoped<IAllocationStrategyRepository, AllocationStrategyRepository>();
         services.AddScoped<IInvestorProfileRepository, InvestorProfileRepository>();
+        services.AddScoped<IExternalWalletRepository, ExternalWalletRepository>();
 
         // Services
         services.AddScoped<ITransactionService, TransactionService>();

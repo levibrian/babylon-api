@@ -64,9 +64,15 @@ Order: 4a ∥ 4b ∥ 6 → 6b → (4c ∥ 4d ∥ 7) → 7b → 5 → 8. **Roadma
   _Renamed (2026-10-21):_ `Profile` → `InvestorProfile` throughout — too generic, risked colliding with a future user-settings/display-profile feature. Dropped and regenerated the migration (zero rows existed yet, nothing to lose) rather than carrying a rename migration.
   _Verified live (2026-10-21):_ Claude interview ran end-to-end against deployed `babylon-mcp` — `get_profiling_guide` → interview → confirm → `save_profile`. Confirmed via direct DB query: one row in `investor_profiles`, `UserId` matches Brian's known id, `RubricVersion=v1`, `ProfileMarkdown` 1719 chars / `RawAnswers` 1376 chars (non-empty, not placeholder). Half of the done-when criterion met. ChatGPT readback half parked — Brian doesn't use ChatGPT yet.
 
+- [ ] **9. Self-custody wallet reconciliation (Phase 1 — balance-only value)**
+  Design: `wallet-reconciliation.md`. `ExternalWallet` entity (address + chain, 3 rows: ETH/BTC/SOL), chain balance clients (Etherscan/Blockstream/Solana RPC), on-demand value calc (chain balance × live price, no ledger), `get_wallet_value` MCP tool.
+  _Done when:_ `get_portfolio`/rebalancing shows a market value for each of Brian's 3 wallets, sourced from live chain balance × live price, with no `Transaction` rows involved.
+  Phase 2 (ledger, cost basis, drift reconciliation, Trim System) deferred — same design doc, built once Phase 1 is live.
+
 ## Open questions
 - Does ChatGPT honour MCP server instructions? Fallback: resource / `get_context` tool. (step 7)
 - Before promoting any rule to structured data: define its inputs, output and precedence vs rebalancing. (after step 8)
+- Phase 1 → Phase 2 wallet tool/endpoint naming: does Phase 2 replace `get_wallet_value`/`.../value`, or does value stay a simpler surface alongside reconciliation? (step 9)
 
 ## Closed questions
 - Add Client ID Metadata Documents? — **Skipped** (2026-10-21). See `../decisions.md` rejected alternatives.

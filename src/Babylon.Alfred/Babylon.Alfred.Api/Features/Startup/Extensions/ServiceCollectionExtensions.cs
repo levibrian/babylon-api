@@ -1,3 +1,4 @@
+using Babylon.Alfred.Api.Features.ExternalWallets.Extensions;
 using Babylon.Alfred.Api.Features.Import.Extensions;
 using Babylon.Alfred.Api.Features.Investments.Extensions;
 using Babylon.Alfred.Api.Features.Profiling.Extensions;
@@ -11,6 +12,7 @@ public static class ServiceCollectionExtensions
         serviceCollection.RegisterInvestmentServices();
         serviceCollection.RegisterImportServices();
         serviceCollection.RegisterProfilingServices();
+        serviceCollection.RegisterExternalWalletServices();
 
         // Register Authentication
         serviceCollection.AddScoped<Features.Authentication.Services.IAuthService, Features.Authentication.Services.AuthService>();

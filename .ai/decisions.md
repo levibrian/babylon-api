@@ -37,6 +37,7 @@ Every feature must serve this sentence. If it doesn't, it goes to `ideas.md`.
 | MCP hosting | Own project `Babylon.Alfred.Mcp` in the same solution, own Fly app (`babylon-mcp`), Worker pattern: references the Api project and calls its services in-process. Own JWT signing key. |
 | MCP auth | OAuth (authorization code + PKCE) only, login via existing Google sign-in. Dynamic Client Registration; strict redirect URI allowlist. Works in Claude Code, claude.ai, Desktop and ChatGPT. |
 | Auth server | Minimal authorization server in the MCP service, confirmed by the spike (~650 lines). Hosted fallback if real-client testing fails: WorkOS AuthKit. |
+| Wallet reconciliation phasing | Split into Phase 1 (balance-only market value: chain balance × live price, no ledger) and Phase 2 (ledger baseline, cost basis, drift reconciliation, Trim System), built as Phase 1 first — rebalancing only needs current value + target %, not cost basis. |
 
 ## Rejected alternatives
 
@@ -61,6 +62,7 @@ Every feature must serve this sentence. If it doesn't, it goes to `ideas.md`.
 | API-driven fixed questionnaire | More code (questions, answers, flow) and can't adapt to answers. |
 | Pre-registered OAuth client IDs | Manual setup per client and per user. |
 | Client ID Metadata Documents (now) | Spec-preferred over DCR, but no MCP client (Claude, ChatGPT) uses it yet — would be code nothing calls. Revisit if a client ever requires it. |
+| Crypto balance-only forever (no ledger ever) | Breaks the Trim System (+50%/+100% triggers need cost basis). Fine as a temporary Phase 1 staging step, not an end state. |
 | Personal access token with manual refresh | Web connectors don't accept custom headers; would be thrown away once OAuth lands. |
 
 ## Known risks

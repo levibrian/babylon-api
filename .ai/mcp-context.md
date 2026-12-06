@@ -14,6 +14,8 @@ Babylon tracks the user's investment portfolio across brokers and tells them wha
 - `get_profile` — returns the signed-in user's saved investor profile (risk tolerance, horizon, runway, contributions, tax residence, exclusions, philosophy). All fields are `null` if nothing has been saved yet.
 - `save_profile` — saves the signed-in user's investor profile. Only call after the user has reviewed and confirmed the exact markdown you intend to save.
 - `set_allocation_targets` — replaces the signed-in user's full set of target allocations. **Full replace, not a merge** — omitting a previously-targeted ticker removes its target. Only call after the user has explicitly confirmed the targets in conversation; this is a separate confirmation from confirming their profile. Targets are never written into the profile markdown — `AllocationStrategy` is the only source of truth for them.
+- `add_wallet` — registers a self-custody wallet (address + chain: Ethereum/Bitcoin/Solana) for the signed-in user. One call per address/chain pair.
+- `get_wallet_value` — returns current market value (on-chain balance × live price) for each of the signed-in user's active self-custody wallets. No cost basis or P&L — balance-only, computed live, nothing stored beyond the wallet address itself. A wallet whose chain lookup failed is reported `Unavailable` with a reason; other wallets are unaffected.
 
 ## Rules for answering the user
 

@@ -211,6 +211,7 @@ Use `LoggerExtensions` extension methods — never raw `logger.LogX()`:
 | Cash | `/api/v1/cash` | PUT |
 | Allocations | `/api/v1/allocations` | GET, PUT |
 | Imports | `/api/v1/imports` | POST `trade-republic` |
+| External Wallets | `/api/v1/external-wallets` | POST, GET `value` |
 
 ---
 

@@ -83,6 +83,40 @@ namespace Babylon.Alfred.Api.Shared.Data.Migrations
                     b.ToTable("cash_balances", (string)null);
                 });
 
+            modelBuilder.Entity("Babylon.Alfred.Api.Shared.Data.Models.ExternalWallet", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Chain")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "Address", "Chain")
+                        .IsUnique();
+
+                    b.ToTable("external_wallets", (string)null);
+                });
+
             modelBuilder.Entity("Babylon.Alfred.Api.Shared.Data.Models.InvestorProfile", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -445,6 +479,17 @@ namespace Babylon.Alfred.Api.Shared.Data.Migrations
                     b.HasOne("Babylon.Alfred.Api.Shared.Data.Models.User", "User")
                         .WithOne("CashBalance")
                         .HasForeignKey("Babylon.Alfred.Api.Shared.Data.Models.CashBalance", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Babylon.Alfred.Api.Shared.Data.Models.ExternalWallet", b =>
+                {
+                    b.HasOne("Babylon.Alfred.Api.Shared.Data.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 

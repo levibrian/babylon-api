@@ -11,6 +11,7 @@
 | **Import** | Production | [import.md](import.md) | Trade Republic CSV import. Deterministic parser, ISIN→security resolution, fingerprint dedup, reuses `TransactionService.CreateBulk`. |
 | **Startup** | Internal | _(see architecture.md)_ | Health check endpoint, root DI registration (`RegisterFeatures()`). |
 | **Profiling** | Production | [profiling.md](profiling.md) | Investor profile (risk tolerance, facts, philosophy) via LLM-led MCP interview. `get_profiling_guide`, `get_profile`, `save_profile`, `set_allocation_targets`. |
+| **External Wallets** | Production (Phase 1) | [external-wallets.md](external-wallets.md) | Self-custody wallet (ETH/BTC/SOL) balance-only market value — on-chain balance × live price, no ledger. `add_wallet`, `get_wallet_value`. Phase 2 (cost basis/reconciliation) not built yet. |
 
 ---
 

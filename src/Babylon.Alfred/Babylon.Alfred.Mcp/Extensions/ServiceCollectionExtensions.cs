@@ -37,7 +37,8 @@ public static class ServiceCollectionExtensions
             .WithTools<RebalancingTool>()
             .WithTools<ImportTool>()
             .WithTools<InvestorProfileTool>()
-            .WithTools<CashTool>();
+            .WithTools<CashTool>()
+            .WithTools<ExternalWalletTool>();
     }
 
     // Separate bearer scheme: MCP tokens carry the /mcp resource as audience, so REST tokens
