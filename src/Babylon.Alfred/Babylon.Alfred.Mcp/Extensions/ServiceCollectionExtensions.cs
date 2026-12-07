@@ -28,12 +28,27 @@ public static class ServiceCollectionExtensions
         var contextPath = Path.Combine(AppContext.BaseDirectory, "mcp-context.md");
         var serverInstructions = File.Exists(contextPath) ? File.ReadAllText(contextPath) : null;
 
-        services.AddMcpServer(options => options.ServerInstructions = serverInstructions)
+        services.AddMcpServer(options =>
+            {
+                options.ServerInstructions = serverInstructions;
+                options.Filters.Request.CallToolFilters.Add(next => async (request, cancellationToken) =>
+                {
+                    try
+                    {
+                        return await next(request, cancellationToken);
+                    }
+                    catch (Exception ex)
+                    {
+                        throw McpExceptionTranslator.Translate(ex);
+                    }
+                });
+            })
             .WithHttpTransport(options => options.SessionMode = HttpServerSessionMode.Stateless)
             .WithTools<WhoAmITool>()
             .WithTools<PortfolioTool>()
             .WithTools<TransactionsTool>()
             .WithTools<TargetsTool>()
+            .WithTools<SecuritiesTool>()
             .WithTools<RebalancingTool>()
             .WithTools<ImportTool>()
             .WithTools<InvestorProfileTool>()

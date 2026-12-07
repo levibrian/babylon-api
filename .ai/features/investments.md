@@ -85,12 +85,12 @@ Core feature. Tracks transactions across asset types, computes FIFO positions, r
 ### Rebalancing
 
 - `PortfolioService` reads the user's targets and fills `TargetAllocationPercentage`, `AllocationDeviation`, `RebalancingAmount`, `RebalancingStatus` per position via `PortfolioCalculator`
-- Basis = total portfolio value = Σ position value + cash, the same basis as `CurrentAllocationPercentage`. Position value = market value, falling back to cost basis when no price
+- Basis = total portfolio value = Σ position value + cash (`PortfolioResponse.AllocationBase`), the same basis as `CurrentAllocationPercentage`. Position value = market value (broker + self-custody wallets merged in — see `external-wallets.md` "Portfolio integration"), falling back to cost basis when no price
 - `RebalancingAmount` = € to buy (positive) or sell (negative), rounded to 2 dp (banker's)
 - `AllocationDeviation` = rounded current allocation − target; status uses the same rounded current allocation, so the numbers shown and the status always agree
 - Deviation ≤ 0.5% → `Balanced`; otherwise `Underweight` / `Overweight`
 - Positions without a target keep all four fields `null`
-- Targets for securities with no open position don't appear (positions only come from transactions)
+- Targeted securities with no transactions still appear as a position (zero shares, buy recommendation); wallet-held securities with no transactions and no target also still appear (not lost) — both seeded as an empty transaction group before FIFO calc
 
 ### Portfolio History
 

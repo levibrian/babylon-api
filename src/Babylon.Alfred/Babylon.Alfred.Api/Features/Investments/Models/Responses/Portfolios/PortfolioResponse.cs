@@ -24,4 +24,24 @@ public class PortfolioResponse
     /// Total unrealized P&L percentage.
     /// </summary>
     public decimal? TotalUnrealizedPnLPercentage { get; set; }
+
+    /// <summary>
+    /// Portion of TotalMarketValue contributed by self-custody wallets (merged into their matching position).
+    /// </summary>
+    public decimal WalletsMarketValue { get; set; }
+
+    /// <summary>
+    /// TotalMarketValue + CashAmount. The denominator behind every position's CurrentAllocationPercentage.
+    /// </summary>
+    public decimal AllocationBase { get; set; }
+
+    /// <summary>
+    /// True if at least one wallet's balance couldn't be fetched — positions are still correct, just missing that wallet's contribution.
+    /// </summary>
+    public bool Partial { get; set; }
+
+    /// <summary>
+    /// Human-readable reason per wallet that couldn't be fetched. Empty when Partial is false.
+    /// </summary>
+    public List<string> PartialReasons { get; set; } = [];
 }

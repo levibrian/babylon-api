@@ -1,0 +1,1106 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Babylon — Product Hub</title>
+<style>
+  :root {
+    --color-bg-base: #f7f7f8;
+    --color-bg-surface: #ffffff;
+    --color-bg-elevated: #efefef;
+    --color-text-primary: #0a0a0a;
+    --color-text-secondary: #404040;
+    --color-text-muted: #888888;
+    --color-text-ghost: #c0c0c0;
+    --color-border: rgba(0, 0, 0, 0.08);
+    --color-border-strong: rgba(0, 0, 0, 0.14);
+    --color-gain: #059669;
+    --color-loss: #dc2626;
+    --color-warning: #d97706;
+    --color-info: #4f46e5;
+    --color-accent: #7c3aed;
+    --color-accent-hover: #9d4edd;
+    --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', 'Courier New', monospace;
+    --radius-xs: 2px;
+    --radius-sm: 4px;
+    --radius-md: 6px;
+    --radius-lg: 10px;
+    --radius-full: 9999px;
+    --duration-fast: 200ms;
+    --easing-out: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --color-bg-base: #080808;
+      --color-bg-surface: #101010;
+      --color-bg-elevated: #1a1a1a;
+      --color-text-primary: #ffffff;
+      --color-text-secondary: #a3a3a3;
+      --color-text-muted: #525252;
+      --color-text-ghost: #2e2e2e;
+      --color-border: rgba(255, 255, 255, 0.08);
+      --color-border-strong: rgba(255, 255, 255, 0.14);
+      --color-gain: #10b981;
+      --color-loss: #f43f5e;
+      --color-warning: #f59e0b;
+      --color-info: #818cf8;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --color-bg-base: #080808;
+    --color-bg-surface: #101010;
+    --color-bg-elevated: #1a1a1a;
+    --color-text-primary: #ffffff;
+    --color-text-secondary: #a3a3a3;
+    --color-text-muted: #525252;
+    --color-text-ghost: #2e2e2e;
+    --color-border: rgba(255, 255, 255, 0.08);
+    --color-border-strong: rgba(255, 255, 255, 0.14);
+    --color-gain: #10b981;
+    --color-loss: #f43f5e;
+    --color-warning: #f59e0b;
+    --color-info: #818cf8;
+  }
+
+  :root[data-theme="light"] {
+    --color-bg-base: #f7f7f8;
+    --color-bg-surface: #ffffff;
+    --color-bg-elevated: #efefef;
+    --color-text-primary: #0a0a0a;
+    --color-text-secondary: #404040;
+    --color-text-muted: #888888;
+    --color-text-ghost: #c0c0c0;
+    --color-border: rgba(0, 0, 0, 0.08);
+    --color-border-strong: rgba(0, 0, 0, 0.14);
+    --color-gain: #059669;
+    --color-loss: #dc2626;
+    --color-warning: #d97706;
+    --color-info: #4f46e5;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+
+  body {
+    background: var(--color-bg-base);
+    color: var(--color-text-primary);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a { color: var(--color-accent); text-decoration: none; }
+  a:hover { color: var(--color-accent-hover); }
+  button { font-family: inherit; cursor: pointer; }
+
+  *:focus-visible {
+    outline: 1.5px solid var(--color-accent);
+    outline-offset: 2px;
+    border-radius: var(--radius-xs);
+  }
+
+  .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+  /* ---------- Shell ---------- */
+
+  .shell { max-width: 1080px; margin: 0 auto; padding: 0 24px 96px; }
+
+  header.masthead {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: color-mix(in srgb, var(--color-bg-base) 88%, transparent);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .masthead-inner {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 18px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+
+  .wordmark { display: flex; align-items: baseline; gap: 9px; font-weight: 700; font-size: 17px; letter-spacing: -0.01em; color: var(--color-text-primary); }
+  .wordmark .dot { color: var(--color-accent); }
+  .wordmark .sub { font-family: var(--font-mono); font-weight: 400; font-size: 11px; color: var(--color-text-muted); letter-spacing: 0.04em; }
+
+  nav.tabs { display: flex; gap: 4px; background: var(--color-bg-elevated); padding: 3px; border-radius: var(--radius-md); }
+
+  nav.tabs button {
+    border: none;
+    background: transparent;
+    color: var(--color-text-secondary);
+    font-size: 13px;
+    font-weight: 500;
+    padding: 7px 16px;
+    border-radius: var(--radius-sm);
+    transition: background var(--duration-fast) ease, color var(--duration-fast) ease;
+  }
+
+  nav.tabs button.active { background: var(--color-bg-surface); color: var(--color-text-primary); box-shadow: 0 1px 2px var(--color-border-strong); }
+  nav.tabs button:hover:not(.active) { color: var(--color-text-primary); }
+
+  main { padding-top: 36px; }
+  .view { display: none; }
+  .view.active { display: block; }
+
+  /* ---------- North star banner ---------- */
+
+  .north-star {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 18px 20px;
+    background: color-mix(in srgb, var(--color-accent) 7%, var(--color-bg-surface));
+    border: 1px solid color-mix(in srgb, var(--color-accent) 24%, transparent);
+    border-radius: var(--radius-lg);
+    margin-bottom: 36px;
+  }
+
+  .north-star .icon {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--color-accent);
+    letter-spacing: 0.1em;
+    writing-mode: vertical-rl;
+    text-orientation: mixed;
+    flex-shrink: 0;
+  }
+
+  .north-star p { margin: 0; font-size: 15.5px; font-style: italic; color: var(--color-text-primary); text-wrap: balance; }
+
+  /* ---------- Stat rail ---------- */
+
+  .stat-rail {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 1px;
+    background: var(--color-border);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    margin-bottom: 40px;
+  }
+
+  .stat { background: var(--color-bg-surface); padding: 18px 20px; }
+  .stat .num { font-family: var(--font-mono); font-size: 28px; font-weight: 600; line-height: 1; color: var(--color-text-primary); }
+  .stat .label { margin-top: 6px; font-size: 11.5px; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.07em; }
+  .stat.gain .num { color: var(--color-gain); }
+  .stat.warn .num { color: var(--color-warning); }
+  .stat.accent .num { color: var(--color-accent); }
+
+  /* ---------- Section ---------- */
+
+  section.block { margin-bottom: 52px; }
+
+  .block-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+  .block-head h2 { font-size: 19px; font-weight: 650; margin: 0; letter-spacing: -0.01em; color: var(--color-text-primary); }
+  .block-head .hint { font-size: 12.5px; color: var(--color-text-muted); }
+
+  /* ---------- Diagram card ---------- */
+
+  .diagram-card { background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 20px; margin-bottom: 16px; }
+  .diagram-card.is-planned { border-style: dashed; }
+
+  .diagram-card h3 {
+    font-size: 13px;
+    font-weight: 600;
+    margin: 0 0 14px;
+    color: var(--color-text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .diagram-card .planned-tag {
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    color: var(--color-info);
+    border: 1px solid color-mix(in srgb, var(--color-info) 40%, transparent);
+    border-radius: var(--radius-full);
+    padding: 1px 7px;
+    text-transform: none;
+    letter-spacing: 0.02em;
+  }
+
+  .diagram-scroll { overflow-x: visible; }
+
+  .flow-note { margin: 10px 0 0; font-size: 12px; color: var(--color-text-muted); }
+
+  /* ---------- Flow diagram (custom, no external lib) ----------
+     flex-wrap so long flows wrap to the next line inside the drawer —
+     never a horizontal scrollbar, regardless of drawer width. */
+  .flow { display: flex; align-items: center; gap: 8px 2px; flex-wrap: wrap; row-gap: 14px; }
+
+  .flow-step {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 9px 13px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border-strong);
+    background: var(--color-bg-elevated);
+    white-space: nowrap;
+    flex-shrink: 0;
+    color: var(--color-text-primary);
+  }
+
+  .flow-step .flow-kind { font-family: var(--font-mono); font-size: 9px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--color-text-muted); }
+  .flow-step .flow-label { font-size: 12.5px; font-weight: 550; color: var(--color-text-primary); white-space: pre-line; }
+
+  .flow-step.actor { border-color: color-mix(in srgb, var(--color-accent) 45%, transparent); }
+  .flow-step.actor .flow-kind { color: var(--color-accent); }
+
+  .flow-step.external { border-color: color-mix(in srgb, var(--color-info) 45%, transparent); }
+  .flow-step.external .flow-kind { color: var(--color-info); }
+
+  .flow-step.store {
+    border-radius: var(--radius-full);
+    border-style: dashed;
+    background: var(--color-bg-surface);
+  }
+  .flow-step.store .flow-label { font-family: var(--font-mono); font-size: 12px; }
+
+  /* animated connector — "alive" flow direction cue */
+  .flow-arrow { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; flex-shrink: 0; padding: 0 3px; }
+  .flow-arrow-label { font-family: var(--font-mono); font-size: 9.5px; color: var(--color-text-muted); white-space: nowrap; }
+
+  .flow-connector { width: 34px; height: 3px; border-radius: var(--radius-full); background: var(--color-border); position: relative; overflow: hidden; }
+  .flow-connector::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    width: 200%;
+    background: repeating-linear-gradient(90deg,
+      color-mix(in srgb, var(--color-accent) 85%, transparent) 0 6px,
+      transparent 6px 14px);
+    animation: flow-march 900ms linear infinite;
+  }
+
+  .flow-caret { color: var(--color-accent); font-size: 10px; line-height: 1; margin-top: -2px; }
+
+  @keyframes flow-march { from { transform: translateX(-14px); } to { transform: translateX(0); } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .flow-connector::after { animation: none; transform: none; }
+  }
+
+  .flow-branches { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+  .flow-branch { font-family: var(--font-mono); font-size: 11px; padding: 5px 11px; border-radius: var(--radius-sm); white-space: nowrap; border: 1px solid; }
+  .flow-branch.good { color: var(--color-gain); border-color: color-mix(in srgb, var(--color-gain) 40%, transparent); background: color-mix(in srgb, var(--color-gain) 10%, transparent); }
+  .flow-branch.warn { color: var(--color-warning); border-color: color-mix(in srgb, var(--color-warning) 40%, transparent); background: color-mix(in srgb, var(--color-warning) 10%, transparent); }
+
+  /* ---------- Confluence (overview cross-feature diagram) ---------- */
+
+  .confluence { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .confluence-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .confluence-chip {
+    font-size: 12px;
+    font-weight: 500;
+    padding: 7px 13px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border-strong);
+    background: var(--color-bg-elevated);
+    white-space: nowrap;
+    color: var(--color-text-primary);
+  }
+  .confluence-down { font-family: var(--font-mono); font-size: 10.5px; color: var(--color-text-muted); }
+  .confluence-aside { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--color-border-strong); width: 100%; justify-content: center; flex-wrap: wrap; }
+  .confluence-aside .flow-step { margin: 0; }
+  .confluence-dashed { font-family: var(--font-mono); font-size: 11px; color: var(--color-info); }
+
+  /* ---------- Entity tree ---------- */
+
+  .entity-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 640px) { .entity-grid { grid-template-columns: 1fr; } }
+
+  .entity-card { background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 18px; }
+  .entity-card .entity-root { font-family: var(--font-mono); font-size: 14px; font-weight: 700; color: var(--color-text-primary); margin-bottom: 10px; }
+  .entity-tree { border-left: 1px solid var(--color-border-strong); margin-left: 4px; padding-left: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .entity-tree-item { display: flex; align-items: baseline; gap: 8px; position: relative; }
+  .entity-tree-item::before { content: ""; position: absolute; left: -14px; top: 9px; width: 9px; height: 1px; background: var(--color-border-strong); }
+  .entity-tree-item .card-tag { font-family: var(--font-mono); font-size: 10px; color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 12%, transparent); padding: 1px 6px; border-radius: var(--radius-sm); flex-shrink: 0; }
+  .entity-tree-item .ent-name { font-family: var(--font-mono); font-size: 13px; color: var(--color-text-secondary); }
+
+  /* ---------- Roadmap timeline ---------- */
+
+  .timeline { position: relative; padding-left: 28px; }
+  .timeline::before { content: ""; position: absolute; left: 5px; top: 6px; bottom: 6px; width: 1px; background: var(--color-border-strong); }
+  .t-step { position: relative; padding-bottom: 20px; }
+  .t-step:last-child { padding-bottom: 0; }
+  .t-dot { position: absolute; left: -28px; top: 3px; width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--color-bg-base); }
+  .t-step.done .t-dot { background: var(--color-gain); }
+  .t-step.open .t-dot { background: var(--color-bg-surface); box-shadow: 0 0 0 1.5px var(--color-text-muted) inset; }
+  .t-row { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .t-row .step-no { font-family: var(--font-mono); font-size: 11px; color: var(--color-text-muted); }
+  .t-row h4 { margin: 0; font-size: 14px; font-weight: 600; color: var(--color-text-primary); }
+  .t-step p.done-when { margin: 4px 0 0; font-size: 12.5px; color: var(--color-text-muted); }
+
+  /* ---------- Feature grid ---------- */
+
+  .feature-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+
+  .feature-card {
+    display: block;
+    background: var(--color-bg-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    padding: 18px;
+    text-align: left;
+    width: 100%;
+    color: var(--color-text-primary); /* buttons don't inherit body color by default — set explicitly */
+    transition: border-color var(--duration-fast) ease, transform var(--duration-fast) ease;
+  }
+
+  .feature-card:hover { border-color: var(--color-accent); transform: translateY(-1px); }
+  .feature-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+  .feature-card .code { font-family: var(--font-mono); font-size: 11px; color: var(--color-text-muted); letter-spacing: 0.06em; }
+  .feature-card h3 { margin: 2px 0 6px; font-size: 15.5px; font-weight: 650; color: var(--color-text-primary); }
+  .feature-card p { margin: 0; font-size: 13px; color: var(--color-text-muted); line-height: 1.5; }
+
+  /* ---------- Badge ---------- */
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 500;
+    border-radius: var(--radius-full);
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+
+  .badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; border: 1px solid currentColor; }
+
+  .badge--production { background: color-mix(in srgb, var(--color-gain) 14%, var(--color-bg-surface)); color: var(--color-gain); border: 1px solid color-mix(in srgb, var(--color-gain) 30%, transparent); }
+  .badge--production::before { background: var(--color-gain); }
+
+  /* Phase = still gain-family (it works, it's healthy) but the dot is only
+     half-filled — form encodes "partial", not an unrelated hue that would
+     read as a warning in a money app. */
+  .badge--phase { background: color-mix(in srgb, var(--color-gain) 10%, var(--color-bg-surface)); color: var(--color-gain); border: 1px solid color-mix(in srgb, var(--color-gain) 30%, transparent); }
+  .badge--phase::before { background: conic-gradient(var(--color-gain) 0deg 180deg, transparent 180deg 360deg); }
+
+  .badge--planned { background: color-mix(in srgb, var(--color-info) 14%, var(--color-bg-surface)); color: var(--color-info); border: 1px solid color-mix(in srgb, var(--color-info) 30%, transparent); }
+  .badge--planned::before { background: var(--color-info); }
+  .badge--internal { background: transparent; color: var(--color-text-muted); border: 1px solid var(--color-border-strong); }
+  .badge--internal::before { background: var(--color-text-muted); }
+
+  /* ---------- Status legend ---------- */
+
+  .legend { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 28px; padding: 14px 18px; background: var(--color-bg-elevated); border-radius: var(--radius-md); font-size: 12px; color: var(--color-text-secondary); }
+  .legend-item { display: flex; align-items: center; gap: 7px; }
+
+  /* ---------- Drawer (feature detail) ---------- */
+
+  .drawer-backdrop {
+    position: fixed; inset: 0; z-index: 40;
+    background: color-mix(in srgb, #000000 55%, transparent);
+    opacity: 0; visibility: hidden;
+    transition: opacity var(--duration-fast) ease;
+  }
+
+  .drawer-backdrop.open { opacity: 1; visibility: visible; }
+
+  .drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; z-index: 41;
+    width: min(720px, 94vw);
+    background: var(--color-bg-base);
+    border-left: 1px solid var(--color-border-strong);
+    box-shadow: -24px 0 48px color-mix(in srgb, #000000 18%, transparent);
+    transform: translateX(100%);
+    transition: transform 280ms var(--easing-out);
+    overflow-y: auto;
+    padding: 28px 32px 64px;
+  }
+
+  .drawer.open { transform: translateX(0); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .drawer, .drawer-backdrop { transition: none; }
+  }
+
+  .drawer-close {
+    position: sticky; top: 0; float: right;
+    border: 1px solid var(--color-border-strong);
+    background: var(--color-bg-surface);
+    color: var(--color-text-secondary);
+    width: 32px; height: 32px; border-radius: 50%;
+    font-size: 15px;
+    margin-left: 12px;
+  }
+  .drawer-close:hover { color: var(--color-text-primary); border-color: var(--color-accent); }
+
+  @media (max-width: 600px) {
+    .drawer { padding: 22px 18px 48px; width: 100vw; }
+  }
+
+  /* ---------- Detail content (inside drawer) ---------- */
+
+  .detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 8px; flex-wrap: wrap; clear: both; padding-top: 4px; }
+  .detail-head .code { font-family: var(--font-mono); font-size: 12px; color: var(--color-text-muted); letter-spacing: 0.06em; }
+  .detail-head h1 { font-size: 24px; font-weight: 700; margin: 2px 0 0; letter-spacing: -0.015em; color: var(--color-text-primary); }
+
+  .problem-callout {
+    margin: 18px 0 32px;
+    padding: 16px 18px;
+    border-left: 2px solid var(--color-accent);
+    background: color-mix(in srgb, var(--color-accent) 5%, var(--color-bg-surface));
+    border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  }
+
+  .problem-callout .label { font-family: var(--font-mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--color-accent); display: block; margin-bottom: 6px; }
+  .problem-callout p { margin: 0; font-size: 14.5px; color: var(--color-text-primary); }
+
+  /* ---------- Milestone list ---------- */
+
+  .milestones { display: flex; flex-direction: column; gap: 0; border: 1px solid var(--color-border); border-radius: var(--radius-lg); overflow: hidden; background: var(--color-bg-surface); }
+  .milestone { display: grid; grid-template-columns: 24px 1fr; gap: 14px; padding: 16px 18px; border-bottom: 1px solid var(--color-border); }
+  .milestone:last-child { border-bottom: none; }
+  .m-icon { width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; margin-top: 1px; }
+  .milestone.done .m-icon { background: var(--color-gain); color: #fff; }
+  .milestone.progress .m-icon { background: color-mix(in srgb, var(--color-accent) 18%, transparent); color: var(--color-accent); border: 1.5px solid var(--color-accent); }
+  .milestone.planned .m-icon { border: 1.5px dashed var(--color-text-muted); color: var(--color-text-muted); }
+  .milestone h4 { margin: 0 0 4px; font-size: 14.5px; font-weight: 650; color: var(--color-text-primary); }
+
+  .milestone .deliverable {
+    display: flex;
+    gap: 7px;
+    margin-top: 8px;
+    font-size: 12.5px;
+    color: var(--color-text-secondary);
+    background: var(--color-bg-elevated);
+    padding: 8px 11px;
+    border-radius: var(--radius-sm);
+  }
+
+  .milestone .deliverable .tag { font-family: var(--font-mono); font-size: 10px; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.06em; flex-shrink: 0; padding-top: 1px; }
+
+  .milestone .provenance { margin-top: 8px; display: flex; align-items: center; gap: 6px; }
+  .milestone .provenance a {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-family: var(--font-mono); font-size: 11px;
+    color: var(--color-accent);
+    border: 1px solid color-mix(in srgb, var(--color-accent) 35%, transparent);
+    border-radius: var(--radius-full);
+    padding: 3px 10px;
+  }
+  .milestone .provenance a:hover { background: color-mix(in srgb, var(--color-accent) 10%, transparent); }
+  .milestone .provenance .no-link {
+    font-family: var(--font-mono); font-size: 11px; color: var(--color-text-muted);
+    font-style: italic;
+  }
+
+  /* ---------- Side cards ---------- */
+
+  .side-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 480px) { .side-grid { grid-template-columns: 1fr; } }
+
+  .side-card { background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 18px; grid-column: span 1; }
+  .side-card.full { grid-column: 1 / -1; }
+  .side-card h3 { font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.06em; color: var(--color-text-muted); margin: 0 0 12px; }
+  .side-card ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 9px; }
+  .side-card li { font-size: 13px; color: var(--color-text-secondary); padding-left: 16px; position: relative; }
+  .side-card li::before { content: "→"; position: absolute; left: 0; color: var(--color-text-muted); }
+
+  .doc-item { display: flex; flex-direction: column; gap: 2px; }
+  .doc-item .path { font-family: var(--font-mono); font-size: 12px; color: var(--color-accent); }
+  .doc-item .summary { font-size: 12px; color: var(--color-text-muted); }
+
+  .question-item::before { content: "?"; color: var(--color-warning); font-family: var(--font-mono); }
+
+  footer.page-footer {
+    border-top: 1px solid var(--color-border);
+    padding-top: 18px;
+    margin-top: 48px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--color-text-muted);
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  @media (max-width: 600px) {
+    .shell { padding: 0 16px 72px; }
+    .masthead-inner { padding: 14px 16px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <div class="masthead-inner">
+    <div class="wordmark">Babylon<span class="dot">·</span><span class="sub">PRODUCT HUB</span></div>
+    <nav class="tabs" role="tablist" aria-label="Vistas">
+      <button type="button" class="active" data-tab="overview" role="tab" aria-selected="true">Overview</button>
+      <button type="button" data-tab="features" role="tab" aria-selected="false">Features</button>
+    </nav>
+  </div>
+</header>
+
+<div class="shell">
+  <main>
+
+    <!-- ============ OVERVIEW ============ -->
+    <section class="view active" id="view-overview">
+
+      <div class="north-star">
+        <span class="icon">NORTH STAR</span>
+        <p>One place for all my holdings across brokers that tells me exactly what to buy and sell to hit my target allocations.</p>
+      </div>
+
+      <div class="stat-rail">
+        <div class="stat gain"><div class="num mono">6</div><div class="label">In production</div></div>
+        <div class="stat warn"><div class="num mono">1</div><div class="label">Phase 1 of 2</div></div>
+        <div class="stat"><div class="num mono">1</div><div class="label">Internal</div></div>
+        <div class="stat accent"><div class="num mono">13/14</div><div class="label">Roadmap steps closed</div></div>
+        <div class="stat"><div class="num mono">3</div><div class="label">Open questions</div></div>
+      </div>
+
+      <section class="block">
+        <div class="block-head">
+          <h2>Cómo fluyen los datos</h2>
+          <span class="hint">de dónde viene cada número que ves en el portfolio</span>
+        </div>
+        <div class="diagram-card">
+          <div class="diagram-scroll">
+            <div class="confluence">
+              <div class="confluence-row">
+                <span class="confluence-chip">Import · CSV</span>
+                <span class="confluence-chip">Entrada manual</span>
+                <span class="confluence-chip">Worker · precios en vivo</span>
+                <span class="confluence-chip">Profiling · targets confirmados</span>
+              </div>
+              <span class="confluence-down">↓ convergen en</span>
+              <div class="flow-step">
+                <span class="flow-kind">service</span>
+                <span class="flow-label">PortfolioCalculator (FIFO)</span>
+              </div>
+              <span class="confluence-down">↓</span>
+              <div class="flow-step">
+                <span class="flow-kind">resultado</span>
+                <span class="flow-label">Vista Portfolio / Rebalancing</span>
+              </div>
+              <div class="confluence-aside">
+                <div class="flow-step external">
+                  <span class="flow-kind">external wallets</span>
+                  <span class="flow-label">balance on-chain × precio</span>
+                </div>
+                <span class="confluence-dashed">⇢ aún no fusionado a la vista</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="block">
+        <div class="block-head">
+          <h2>Modelo de datos</h2>
+          <span class="hint">entidades reales y sus relaciones (1:1 / 1:N)</span>
+        </div>
+        <div class="entity-grid" id="entity-grid"></div>
+      </section>
+
+      <section class="block">
+        <div class="block-head">
+          <h2>Roadmap</h2>
+          <span class="hint">13 de 14 pasos cerrados</span>
+        </div>
+        <div class="timeline" id="roadmap-timeline"></div>
+      </section>
+
+    </section>
+
+    <!-- ============ FEATURES (list) ============ -->
+    <section class="view" id="view-features">
+
+      <div class="legend">
+        <div class="legend-item"><span class="badge badge--production">&nbsp;</span> Production — completa, sin fases pendientes</div>
+        <div class="legend-item"><span class="badge badge--phase">&nbsp;</span> Production (Phase N of M) — esta fase vive y funciona; hay una fase siguiente definida</div>
+        <div class="legend-item"><span class="badge badge--planned">&nbsp;</span> Planned — spec lista, sin construir</div>
+        <div class="legend-item"><span class="badge badge--internal">&nbsp;</span> Internal — plumbing, no es feature de producto</div>
+      </div>
+
+      <div class="feature-grid" id="feature-grid"></div>
+
+    </section>
+
+  </main>
+
+  <footer class="page-footer">
+    <span>Fuente: .ai/features/*.md + .ai/planning/revamp.md + git log</span>
+    <span>Actualizado 2026-12-07</span>
+  </footer>
+</div>
+
+<!-- ============ FEATURE DETAIL DRAWER ============ -->
+<div class="drawer-backdrop" id="drawer-backdrop"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-label="Detalle de feature">
+  <button type="button" class="drawer-close" id="drawer-close" aria-label="Cerrar">✕</button>
+  <div id="drawer-content"></div>
+</aside>
+
+<script>
+  const REPO = 'https://github.com/levibrian/babylon-api';
+
+  // ---------------------------------------------------------------
+  // Data — transcribed from .ai/features/*.md + .ai/planning/*.md + git log
+  // ---------------------------------------------------------------
+
+  const ROADMAP = [
+    { n: '1', title: 'Secure the database', status: 'open', when: 'Old password rejected, repo private, no secret in appsettings*.json — deferred, rides with the Fly Postgres migration' },
+    { n: '2', title: 'Isolation spike', status: 'done', when: 'No user hooks/agents/skills/MCP connectors/auto-memory; project CLAUDE.md loads' },
+    { n: '3 / 3b', title: 'Feature audit + CLAUDE.md amendment', status: 'done', when: 'Cuts applied, build green, Rule 0 + north star gatekeeper written in' },
+    { n: '4a', title: 'Secure securities endpoints', status: 'done', when: 'Unauthenticated calls get 401, with tests' },
+    { n: '4b', title: 'Backend rebalancing', status: 'done', when: 'Positions return target %, deviation, status, € buy/sell' },
+    { n: '4c', title: 'Rebalancing gaps fix', status: 'done', when: 'Worker prices held ∪ targeted; unheld targets show a buy amount' },
+    { n: '4d', title: 'Worker ships own config', status: 'done', when: 'Worker publish output contains only its own appsettings*.json' },
+    { n: '6 / 6b', title: 'MCP auth spike + hardening', status: 'done', when: 'whoami works against babylon-mcp as Brian; web login doesn’t disconnect MCP' },
+    { n: '7 / 7b', title: 'MCP tools + session wiring', status: 'done', when: 'Claude Code session lists only the babylon MCP server and can call it' },
+    { n: '5', title: 'Trade Republic CSV import', status: 'done', when: 'Re-importing the same file adds zero rows' },
+    { n: '8', title: 'Profiling', status: 'done', when: 'Interview ends with a confirmed profile (ChatGPT-readback half parked)' },
+    { n: '9', title: 'External wallets — Phase 1', status: 'done', when: 'Market value per wallet, live balance × live price, no Transaction rows' },
+  ];
+
+  const ENTITY_TREE = [
+    { root: 'User', children: [
+        { card: '1:N', name: 'Transaction' },
+        { card: '1:N', name: 'AllocationStrategy' },
+        { card: '1:1', name: 'CashBalance' },
+        { card: '1:1', name: 'InvestorProfile' },
+        { card: '1:N', name: 'ExternalWallet' },
+        { card: '1:N', name: 'RefreshToken' },
+        { card: '1:N', name: 'PortfolioSnapshot' },
+        { card: '1:N', name: 'RecurringSchedule' },
+    ]},
+    { root: 'Security', children: [
+        { card: '1:N', name: 'Transaction' },
+        { card: '1:N', name: 'AllocationStrategy' },
+        { card: '1:1', name: 'MarketPrice' },
+        { card: '1:N', name: 'RecurringSchedule' },
+    ]},
+  ];
+
+  // provenance helpers — only real, verified git data. No link fabricated.
+  const PR13 = { label: 'PR #13', url: REPO + '/pull/13' };
+  const PR15 = { label: 'PR #15', url: REPO + '/pull/15' };
+  const PR18 = { label: 'PR #18', url: REPO + '/pull/18' };
+  const PR19 = { label: 'PR #19', url: REPO + '/pull/19' };
+  const COMMIT_IMPORT = { label: 'commit 05b3a77', url: REPO + '/commit/05b3a77' };
+  const COMMIT_PROFILING = { label: 'commit 4a19294', url: REPO + '/commit/4a19294' };
+  const COMMIT_WALLETS = { label: 'commit e206235', url: REPO + '/commit/e206235' };
+
+  const FEATURES = [
+    {
+      id: 'investments', code: 'INV', title: 'Investments', status: 'production',
+      problem: 'Es el núcleo del north star: trackea transacciones, calcula FIFO y P&L, y — una vez conectados los targets — dice exactamente cuánto comprar o vender por posición.',
+      milestones: [
+        { status: 'done', name: '4a · Asegurar endpoints de securities', deliverable: '[Authorize] en SecuritiesController — llamadas sin auth devuelven 401, con tests.', link: PR13 },
+        { status: 'done', name: '4b · Rebalancing en el backend', deliverable: 'AllocationStrategy conectado a PortfolioCalculator — posiciones devuelven target %, deviation, status y € a comprar/vender.', link: PR15 },
+        { status: 'done', name: '4c · Fix de gaps de rebalancing', deliverable: 'Worker prioriza held ∪ targeted; securities targeteadas sin holding aparecen con monto de compra positivo.', link: PR18 },
+      ],
+      docs: [{ path: '.ai/features/investments.md', summary: 'Algoritmo FIFO, fórmulas de TotalAmount por tipo de transacción, reglas de rebalancing (desviación ≤0.5% = Balanced), invariantes completos.' }],
+      flows: [{ title: 'Rebalancing', nodes: [
+        { kind: 'actor', label: 'Usuario / LLM' },
+        { kind: 'service', label: 'PortfolioService' },
+        { kind: 'store', label: 'Transactions +\nAllocationStrategy +\nCashBalance' },
+        { kind: 'service', label: 'PortfolioCalculator\n(FIFO)' },
+        { kind: 'service', label: 'Target % · Deviation ·\n€ buy/sell · Status' },
+      ], edges: ['get_rebalancing', '', '', ''] }],
+      relationships: ['Recibe precios del Worker (market_prices)', 'Recibe targets de Profiling solo tras confirmación explícita', 'Recibe transacciones de Import y entrada manual', 'External Wallets aún no está fusionado a esta vista — es un surface separado'],
+      questions: [],
+    },
+    {
+      id: 'authentication', code: 'AUTH', title: 'Authentication', status: 'production',
+      problem: 'Permite que todo lo demás esté scopeado por usuario — la base de acceso bajo un "lugar personal y privado para todos mis holdings".',
+      milestones: [{ status: 'done', name: 'Entrega única', deliverable: 'Local (BCrypt) + Google OAuth, JWT 24h, refresh tokens de un solo uso. Predata el roadmap trackeado — sin commit único identificable.' }],
+      docs: [{ path: '.ai/features/authentication.md', summary: 'Una cuenta por email, 6 flows documentados, invariantes de seguridad (nunca exponer password, mensajes de error genéricos).' }],
+      flows: [{ title: 'Login', nodes: [
+        { kind: 'actor', label: 'Cliente' },
+        { kind: 'service', label: 'AuthService' },
+        { kind: 'service', label: 'AccountLinkingService' },
+        { kind: 'store', label: 'UserRepository' },
+        { kind: 'service', label: 'JwtTokenGenerator' },
+        { kind: 'service', label: 'JWT +\nRefresh Token' },
+      ], edges: ['login / google', '', '', '', ''] }],
+      relationships: ['Toda otra feature depende de esto para UserId', 'MCP reusa el mismo login de Google pero emite su propio JWT con signing key separada'],
+      questions: [],
+    },
+    {
+      id: 'worker', code: 'WRK', title: 'Worker', status: 'production',
+      problem: 'Mantiene precios y snapshots actualizados sin que el usuario pregunte — lo que hace que "valor actual" sea realmente actual.',
+      milestones: [
+        { status: 'done', name: 'Entrega única — 3 jobs Quartz.NET', deliverable: 'PriceFetchingJob (horario), PortfolioSnapshotJob (c/15min), RealizedPnlBackfillJob (diario 3AM).' },
+        { status: 'done', name: '4d · Worker con su propio config', deliverable: 'Publish output contiene solo su appsettings propio, no el de la Api — verificado con diff de contenido.', link: PR19 },
+      ],
+      docs: [{ path: '.ai/features/worker.md', summary: 'Resiliencia (retry Npgsql, DisallowConcurrentExecution, backoff en 429), scope de DI fresco por job.' }],
+      flows: [{ title: 'Fetch de precios', nodes: [
+        { kind: 'actor', label: 'Quartz trigger\n(horario)' },
+        { kind: 'service', label: 'PriceFetchingJob' },
+        { kind: 'service', label: 'GetSecuritiesNeedingUpdateAsync\n(held ∪ targeted)' },
+        { kind: 'external', label: 'Yahoo Finance\nv8 chart API' },
+        { kind: 'store', label: 'market_prices\n(upsert)' },
+      ], edges: ['', '', '', ''] }],
+      relationships: ['Alimenta Investments (precios, snapshots)', 'NO precia ETH/BTC/SOL — esos usan un cliente de precio crypto separado (ver External Wallets)'],
+      questions: [],
+    },
+    {
+      id: 'infrastructure', code: 'MKT', title: 'Infrastructure', status: 'production',
+      problem: 'Deja que Investments complete metadata de una security a partir de un ticker, sin que el usuario tipee todo a mano.',
+      milestones: [{ status: 'done', name: 'Entrega única', deliverable: 'YahooMarketDataService + QuoteTypeMapper + GeographyMapper — búsqueda y mapeo de metadata. Predata el roadmap trackeado — sin commit único identificable.' }],
+      docs: [{ path: '.ai/features/infrastructure.md', summary: 'Toda integración externa expone una interfaz; HTTP clients vía IHttpClientFactory, sin instanciación directa.' }],
+      flows: [{ title: 'Alta de security', nodes: [
+        { kind: 'service', label: 'SecurityService\nSearchAndCreate' },
+        { kind: 'external', label: 'Yahoo Finance\nsearch API' },
+        { kind: 'service', label: 'QuoteTypeMapper /\nGeographyMapper' },
+        { kind: 'store', label: 'Security row' },
+      ], edges: ['', '', ''] }],
+      relationships: ['Usado por Investments al crear securities', 'Misma familia de API que Worker, distinto endpoint (search vs chart)'],
+      questions: [],
+    },
+    {
+      id: 'import', code: 'IMP', title: 'Import', status: 'production',
+      problem: 'Elimina la entrada manual de transacciones de Trade Republic — el on-ramp masivo para historial de broker existente.',
+      milestones: [
+        { status: 'done', name: 'Build inicial', deliverable: 'POST /api/v1/imports/trade-republic, parser determinístico, dedup por fingerprint — re-importar el mismo archivo agrega cero filas.', link: COMMIT_IMPORT },
+        { status: 'done', name: 'Exposición MCP', deliverable: 'import_trade_republic_csv — primera write tool del servidor MCP, misma garantía de dedup.', link: COMMIT_IMPORT },
+        { status: 'done', name: 'Fix de backfill de ISIN', deliverable: '20 securities backfilleadas tras el primer intento real fallar 72/72 filas — re-run exitoso.', noLinkReason: 'UPDATE manual en la DB, no es código — sin commit.' },
+      ],
+      docs: [{ path: '.ai/features/import.md', summary: 'Resolución de ISIN, dividendos delegados a DividendCalculator, dedup vía transaction_id de TR como ImportFingerprint.' }],
+      flows: [{ title: 'Import de CSV', nodes: [
+        { kind: 'actor', label: 'Usuario / LLM\nimport_trade_republic_csv' },
+        { kind: 'service', label: 'TradeRepublicCsvParser' },
+        { kind: 'service', label: 'CsvImportService\nISIN → Security,\nfiltro fingerprint' },
+        { kind: 'service', label: 'TransactionService\nCreateBulk' },
+        { kind: 'store', label: 'Transaction rows' },
+      ], edges: ['', '', '', ''], branches: [
+        { kind: 'good', label: 'ImportResult: imported' },
+        { kind: 'warn', label: 'ImportResult: skipped / errors' },
+      ] }],
+      relationships: ['Escribe en la misma tabla Transaction que usa Investments — sin ledger separado'],
+      questions: ['6 securities del archivo real de Brian aún sin ISIN (Enphase, NextEra, 2 ETFs iShares, Mercedes, Disney) — se arregla si aparecen como error de import'],
+    },
+    {
+      id: 'startup', code: 'SYS', title: 'Startup', status: 'internal',
+      problem: 'No resuelve un problema de producto directamente — es el plumbing: health check + registro de DI raíz que sostiene a todas las demás features.',
+      milestones: [{ status: 'done', name: 'Entrega única', deliverable: 'Health check endpoint + RegisterFeatures() — cada feature se registra aquí al arrancar. Predata el roadmap trackeado — sin commit único identificable.' }],
+      docs: [{ path: '.ai/architecture.md', summary: 'No tiene doc propio — cubierto inline: convenciones de DI, orden del pipeline de middleware, patrón de registro de features.' }],
+      flows: [{ title: 'Registro de features', nodes: [
+        { kind: 'actor', label: 'Cada Feature' },
+        { kind: 'service', label: 'RegisterFeatures()' },
+        { kind: 'store', label: 'DI Container' },
+      ], edges: ['Register*Services', ''] }],
+      relationships: ['Toda feature se registra aquí al arrancar'],
+      questions: [],
+    },
+    {
+      id: 'profiling', code: 'PRO', title: 'Profiling', status: 'production',
+      problem: 'Captura por qué un usuario debería tener lo que tiene (riesgo, horizonte, runway, exclusiones) para que cualquier LLM razone de forma consistente — alimenta targets, pero solo se vuelven reales tras confirmación explícita.',
+      milestones: [
+        { status: 'done', name: 'Modelo de datos + repo', deliverable: 'InvestorProfile (PK=UserId, 1:1), migración AddInvestorProfile aplicada.', link: COMMIT_PROFILING },
+        { status: 'done', name: 'Tools MCP', deliverable: 'get_profiling_guide, get_profile, save_profile, set_allocation_targets — 404/406 tests pass.', link: COMMIT_PROFILING },
+        { status: 'done', name: 'Fix de rename', deliverable: 'Profile → InvestorProfile en todo el código (nombre muy genérico, riesgo de colisión).', link: COMMIT_PROFILING },
+        { status: 'done', name: 'Verificación en vivo (2026-10-21)', deliverable: 'Interview completo contra babylon-mcp deployado, confirmado por query directa a la DB.', noLinkReason: 'Verificación operacional, no es un cambio de código.' },
+      ],
+      docs: [{ path: '.ai/features/profiling.md', summary: 'Schema de InvestorProfile (7 secciones fijas), guía de 6 preguntas de riesgo + 5 de hechos, workflow de 8 pasos, regla de confirmación antes de guardar.' }],
+      flows: [{ title: 'Entrevista de perfil', nodes: [
+        { kind: 'actor', label: 'LLM' },
+        { kind: 'service', label: 'get_profiling_guide\n(guía + rúbrica)' },
+        { kind: 'service', label: 'Entrevista al usuario →\nborrador de perfil' },
+        { kind: 'service', label: 'Usuario confirma' },
+        { kind: 'service', label: 'save_profile' },
+        { kind: 'store', label: 'investor_profiles' },
+      ], edges: ['', '', '', '', ''], branches: [
+        { kind: 'good', label: 'Si targets confirmados → set_allocation_targets → AllocationStrategy (full replace)' },
+      ] }],
+      relationships: ['Alimenta los targets de Investments, solo a través del gate de confirmación explícita'],
+      questions: ['Bump de RubricVersion es manual, no automatizado — sin bloqueo documentado'],
+    },
+    {
+      id: 'wallets', code: 'WAL', title: 'External Wallets', status: 'phase', phaseLabel: 'Phase 1 of 2',
+      problem: 'Trae crypto self-custody (ETH/BTC/SOL, hoy en MetaMask) a la misma vista de "un lugar para todos mis holdings" — sin necesitar un ledger histórico confiable, porque Phase 1 solo necesita valor actual para rebalancing.',
+      milestones: [
+        { status: 'done', name: 'Phase 1 — valor balance-only (2026-12-06)', deliverable: 'Market value en vivo (balance on-chain × precio) para las 3 wallets de Brian, verificado contra APIs reales, cero filas de Transaction involucradas.', link: COMMIT_WALLETS },
+        { status: 'planned', name: 'Phase 2 — ledger, cost basis, drift reconciliation', deliverable: 'Un Buy de apertura por asset como baseline limpio + TransactionType.Transfer + WalletReconciliationService comparando balance on-chain vs FIFO del ledger, con tolerancia de drift fija por asset. Desbloquea P&L y Trim System para crypto.' },
+      ],
+      docs: [
+        { path: '.ai/features/external-wallets.md', summary: 'Detalle de implementación de Phase 1 — reglas de negocio, API, componentes, gaps conocidos.' },
+        { path: '.ai/planning/wallet-reconciliation.md', summary: 'Diseño de ambas fases — problema, goals, non-goals, decisión de diseño (ledger delgado hacia adelante), modelo de datos completo, pasos de migración.' },
+      ],
+      flows: [
+        { title: 'Agregar wallet', nodes: [
+          { kind: 'actor', label: 'Usuario' },
+          { kind: 'service', label: 'ExternalWalletService\nAddWalletAsync' },
+          { kind: 'store', label: 'external_wallets' },
+        ], edges: ['add_wallet', ''] },
+        { title: 'Obtener valor (Phase 1)', nodes: [
+          { kind: 'actor', label: 'Usuario' },
+          { kind: 'service', label: 'ExternalWalletService\nGetWalletValuesAsync' },
+          { kind: 'external', label: 'IChainBalanceClient\n(Ethereum / Bitcoin / Solana RPC)' },
+          { kind: 'external', label: 'ICryptoPriceClient\n(Yahoo, EUR)' },
+          { kind: 'service', label: 'MarketValue =\nBalance × Precio' },
+          { kind: 'store', label: 'WalletValueDto' },
+        ], edges: ['get_wallet_value', 'balance', 'precio', 'combinar', ''], note: 'Balance on-chain y precio se consultan en paralelo, por cada wallet activa. Si un chain client falla, esa wallet queda "Unavailable" sin afectar al resto.' },
+        { title: 'Phase 2 — planeado, no construido', planned: true, nodes: [
+          { kind: 'service', label: 'WalletReconciliationService' },
+          { kind: 'service', label: 'Balance on-chain\n(reusa clientes Phase 1)' },
+          { kind: 'service', label: 'Shares del ledger\n(reusa PortfolioCalculator FIFO)' },
+        ], edges: ['', ''], branches: [
+          { kind: 'good', label: 'Match (dentro de tolerancia)' },
+          { kind: 'warn', label: 'Drift → humano investiga' },
+        ] },
+      ],
+      relationships: ['El valor de Phase 1 debería fusionarse eventualmente a la vista de Investments — hoy es un surface separado', 'Phase 2 va a reusar el calculador FIFO y el enum TransactionType de Investments directamente'],
+      questions: ['¿Phase 2 reemplaza get_wallet_value por completo, o el valor queda como surface simple junto a la reconciliación?', 'eToro y Revolut son specs futuras separadas, no parte de esta feature'],
+    },
+  ];
+
+  const STATUS_META = {
+    production: { label: 'Production', cls: 'badge--production' },
+    phase:      { label: '', cls: 'badge--phase' },
+    planned:    { label: 'Planned', cls: 'badge--planned' },
+    internal:   { label: 'Internal', cls: 'badge--internal' },
+  };
+
+  const KIND_LABEL = { actor: 'origen', service: 'servicio', store: 'datos', external: 'external api' };
+
+  function esc(s) { return String(s); }
+
+  function badgeHtml(f) {
+    const meta = STATUS_META[f.status];
+    const label = f.status === 'phase' ? f.phaseLabel : meta.label;
+    return `<span class="badge ${meta.cls}">${label}</span>`;
+  }
+
+  // ---------------------------------------------------------------
+  // Render: custom flow diagram (no external library, animated connector)
+  // ---------------------------------------------------------------
+  function renderFlow(flow) {
+    let html = '<div class="flow">';
+    flow.nodes.forEach((n, i) => {
+      html += `<div class="flow-step ${n.kind}"><span class="flow-kind">${KIND_LABEL[n.kind] || n.kind}</span><span class="flow-label">${esc(n.label)}</span></div>`;
+      if (i < flow.nodes.length - 1) {
+        const edgeLabel = (flow.edges && flow.edges[i]) ? flow.edges[i] : '';
+        html += `<div class="flow-arrow">${edgeLabel ? `<span class="flow-arrow-label">${esc(edgeLabel)}</span>` : ''}<div class="flow-connector"></div><span class="flow-caret">▸</span></div>`;
+      }
+    });
+    if (flow.branches) {
+      html += `<div class="flow-arrow"><div class="flow-connector"></div><span class="flow-caret">▸</span></div>`;
+      html += '<div class="flow-branches">';
+      flow.branches.forEach(b => { html += `<div class="flow-branch ${b.kind}">${esc(b.label)}</div>`; });
+      html += '</div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  // ---------------------------------------------------------------
+  // Render: roadmap timeline
+  // ---------------------------------------------------------------
+  function renderRoadmap() {
+    const el = document.getElementById('roadmap-timeline');
+    el.innerHTML = ROADMAP.map(s => `
+      <div class="t-step ${s.status}">
+        <div class="t-dot"></div>
+        <div class="t-row">
+          <span class="step-no mono">#${s.n}</span>
+          <h4>${s.title}</h4>
+        </div>
+        <p class="done-when"><b>${s.status === 'open' ? 'Pendiente' : 'Done when'}:</b> ${s.when}</p>
+      </div>
+    `).join('');
+  }
+
+  // ---------------------------------------------------------------
+  // Render: entity tree (overview)
+  // ---------------------------------------------------------------
+  function renderEntities() {
+    const el = document.getElementById('entity-grid');
+    el.innerHTML = ENTITY_TREE.map(e => `
+      <div class="entity-card">
+        <div class="entity-root">${e.root}</div>
+        <div class="entity-tree">
+          ${e.children.map(c => `
+            <div class="entity-tree-item">
+              <span class="card-tag">${c.card}</span>
+              <span class="ent-name">${c.name}</span>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `).join('');
+  }
+
+  // ---------------------------------------------------------------
+  // Render: feature grid
+  // ---------------------------------------------------------------
+  function renderFeatureGrid() {
+    const el = document.getElementById('feature-grid');
+    el.innerHTML = FEATURES.map(f => `
+      <button type="button" class="feature-card" data-feature="${f.id}">
+        <div class="feature-card-top">
+          <span class="code mono">${f.code}</span>
+          ${badgeHtml(f)}
+        </div>
+        <h3>${f.title}</h3>
+        <p>${f.problem}</p>
+      </button>
+    `).join('');
+    el.querySelectorAll('.feature-card').forEach(card => {
+      card.addEventListener('click', () => openDrawer(card.dataset.feature, card));
+    });
+  }
+
+  // ---------------------------------------------------------------
+  // Render: feature detail (inside drawer)
+  // ---------------------------------------------------------------
+  function renderMilestone(m) {
+    const icon = m.status === 'done' ? '✓' : m.status === 'progress' ? '◐' : '○';
+    let provenance = '';
+    if (m.link) {
+      provenance = `<div class="provenance"><a href="${m.link.url}" target="_blank" rel="noopener">↗ ${m.link.label}</a></div>`;
+    } else if (m.noLinkReason) {
+      provenance = `<div class="provenance"><span class="no-link">— ${m.noLinkReason}</span></div>`;
+    }
+    return `
+      <div class="milestone ${m.status}">
+        <div class="m-icon">${icon}</div>
+        <div>
+          <h4>${m.name}</h4>
+          <div class="deliverable"><span class="tag">deliverable</span><span>${m.deliverable}</span></div>
+          ${provenance}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderDetail(f) {
+    const meta = STATUS_META[f.status];
+    const label = f.status === 'phase' ? f.phaseLabel : meta.label;
+
+    const flows = f.flows.map(fl => `
+      <div class="diagram-card ${fl.planned ? 'is-planned' : ''}">
+        <h3>${fl.title} ${fl.planned ? '<span class="planned-tag">planned</span>' : ''}</h3>
+        <div class="diagram-scroll">${renderFlow(fl)}</div>
+        ${fl.note ? `<p class="flow-note">${fl.note}</p>` : ''}
+      </div>
+    `).join('');
+
+    const docs = f.docs.map(d => `<li class="doc-item"><span class="path mono">${d.path}</span><span class="summary">${d.summary}</span></li>`).join('');
+    const rels = f.relationships.map(r => `<li>${r}</li>`).join('') || '<li>Sin dependencias documentadas</li>';
+    const qs = f.questions.map(q => `<li class="question-item">${q}</li>`).join('') || '<li style="padding-left:0">— ninguna —</li>';
+
+    return `
+      <div class="detail-head">
+        <div>
+          <span class="code mono">${f.code}</span>
+          <h1>${f.title}</h1>
+        </div>
+        <span class="badge ${meta.cls}">${label}</span>
+      </div>
+
+      <div class="problem-callout">
+        <span class="label">Problema que resuelve / desbloquea</span>
+        <p>${f.problem}</p>
+      </div>
+
+      <section class="block">
+        <div class="block-head"><h2>Flujo de datos</h2></div>
+        ${flows}
+      </section>
+
+      <section class="block">
+        <div class="block-head"><h2>Milestones</h2></div>
+        <div class="milestones">${f.milestones.map(renderMilestone).join('')}</div>
+      </section>
+
+      <section class="block" style="margin-bottom:0">
+        <div class="side-grid">
+          <div class="side-card full"><h3>Documentado en</h3><ul>${docs}</ul></div>
+          <div class="side-card"><h3>Relaciones</h3><ul>${rels}</ul></div>
+          <div class="side-card"><h3>Preguntas abiertas</h3><ul>${qs}</ul></div>
+        </div>
+      </section>
+    `;
+  }
+
+  // ---------------------------------------------------------------
+  // Drawer open/close
+  // ---------------------------------------------------------------
+  let lastTrigger = null;
+
+  function openDrawer(id, triggerEl) {
+    const f = FEATURES.find(x => x.id === id);
+    if (!f) return;
+    lastTrigger = triggerEl || null;
+    document.getElementById('drawer-content').innerHTML = renderDetail(f);
+    document.getElementById('drawer').classList.add('open');
+    document.getElementById('drawer-backdrop').classList.add('open');
+    document.body.style.overflow = 'hidden';
+    document.getElementById('drawer-close').focus();
+    history.replaceState(null, '', '#' + id);
+  }
+
+  function closeDrawer() {
+    document.getElementById('drawer').classList.remove('open');
+    document.getElementById('drawer-backdrop').classList.remove('open');
+    document.body.style.overflow = '';
+    if (lastTrigger) lastTrigger.focus();
+    history.replaceState(null, '', location.hash.startsWith('#features') ? '#features' : '#');
+  }
+
+  document.getElementById('drawer-backdrop').addEventListener('click', closeDrawer);
+  document.getElementById('drawer-close').addEventListener('click', closeDrawer);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && document.getElementById('drawer').classList.contains('open')) closeDrawer();
+  });
+
+  // ---------------------------------------------------------------
+  // Tabs
+  // ---------------------------------------------------------------
+  function switchView(name) {
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.getElementById('view-' + name).classList.add('active');
+    document.querySelectorAll('nav.tabs button').forEach(b => {
+      const active = b.dataset.tab === name;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+  }
+
+  document.querySelectorAll('nav.tabs button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      switchView(btn.dataset.tab);
+      history.replaceState(null, '', btn.dataset.tab === 'overview' ? '#' : '#features');
+    });
+  });
+
+  renderRoadmap();
+  renderEntities();
+  renderFeatureGrid();
+
+  const initialHash = location.hash.replace('#', '');
+  if (initialHash === 'features') switchView('features');
+  else if (FEATURES.some(f => f.id === initialHash)) { switchView('features'); openDrawer(initialHash); }
+</script>
+
+</body>
+</html>

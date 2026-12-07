@@ -1,6 +1,8 @@
 using AutoFixture;
 using Babylon.Alfred.Api.Features.Investments.Models.Requests;
 using Babylon.Alfred.Api.Features.Investments.Services;
+using Babylon.Alfred.Api.Infrastructure.CryptoPrices;
+using Babylon.Alfred.Api.Infrastructure.Wallets;
 using Babylon.Alfred.Api.Shared.Data.Models;
 using Babylon.Alfred.Api.Shared.Repositories;
 using FluentAssertions;
@@ -13,10 +15,21 @@ public class PortfolioServiceTests
 {
     private readonly Fixture fixture = new();
     private readonly AutoMocker autoMocker = new();
+    private readonly Mock<IChainBalanceClient> btcClient = new();
+    private readonly Mock<IChainBalanceClient> ethClient = new();
     private readonly PortfolioService sut;
 
     public PortfolioServiceTests()
     {
+        btcClient.Setup(c => c.Chain).Returns(Chain.Bitcoin);
+        ethClient.Setup(c => c.Chain).Returns(Chain.Ethereum);
+        autoMocker.Use<IEnumerable<IChainBalanceClient>>(new[] { btcClient.Object, ethClient.Object });
+        autoMocker.GetMock<IExternalWalletRepository>()
+            .Setup(x => x.GetActiveByUserIdAsync(It.IsAny<Guid>()))
+            .ReturnsAsync(new List<ExternalWallet>());
+        autoMocker.GetMock<ISecurityRepository>()
+            .Setup(x => x.GetByTickersAsync(It.IsAny<IEnumerable<string>>()))
+            .ReturnsAsync(new Dictionary<string, Security>());
         // Configure AutoFixture to handle recursive types
         fixture.Behaviors.OfType<ThrowingRecursionBehavior>()
             .ToList().ForEach(b => fixture.Behaviors.Remove(b));
@@ -573,6 +586,251 @@ public class PortfolioServiceTests
         vooPosition.TotalShares.Should().Be(0m);
         vooPosition.TargetAllocationPercentage.Should().Be(20m);
         vooPosition.RebalancingAmount.Should().Be(200m);
+    }
+
+    [Fact]
+    public async Task GetPortfolio_WithWalletMatchingTarget_ShouldAddSharesAndValueAndUseWalletInclusiveBase()
+    {
+        // Arrange — 1 BTC in a wallet, no broker transactions, BTC-EUR targeted at 50%.
+        var userId = Guid.NewGuid();
+        var btcEur = fixture.Build<Security>().With(s => s.Ticker, "BTC-EUR").With(s => s.Id, Guid.NewGuid()).Create();
+
+        autoMocker.GetMock<ITransactionRepository>().Setup(x => x.GetOpenPositionsByUser(userId)).ReturnsAsync(new List<Transaction>());
+        autoMocker.GetMock<ITransactionRepository>().Setup(x => x.GetAllByUser(userId)).ReturnsAsync(new List<Transaction>());
+        autoMocker.GetMock<ISecurityRepository>().Setup(x => x.GetByIdsAsync(It.IsAny<IEnumerable<Guid>>()))
+            .ReturnsAsync((IEnumerable<Guid> ids) => ids.Contains(btcEur.Id) ? [btcEur] : []);
+        autoMocker.GetMock<IAllocationStrategyRepository>().Setup(x => x.GetByUserIdAsync(userId))
+            .ReturnsAsync(new List<AllocationStrategy> { new() { SecurityId = btcEur.Id, TargetPercentage = 50m } });
+
+        autoMocker.GetMock<IExternalWalletRepository>().Setup(x => x.GetActiveByUserIdAsync(userId))
+            .ReturnsAsync([new ExternalWallet { UserId = userId, Address = "bc1", Chain = Chain.Bitcoin, Label = "MetaMask BTC", IsActive = true }]);
+        btcClient.Setup(c => c.GetBalanceAsync("bc1")).ReturnsAsync(1m);
+        autoMocker.GetMock<ICryptoPriceClient>().Setup(x => x.GetPriceAsync("BTC")).ReturnsAsync(1000m);
+        autoMocker.GetMock<ISecurityRepository>().Setup(x => x.GetByTickersAsync(It.Is<IEnumerable<string>>(t => t.Contains("BTC-EUR"))))
+            .ReturnsAsync(new Dictionary<string, Security> { ["BTC-EUR"] = btcEur });
+
+        // Act
+        var result = await sut.GetPortfolio(userId);
+
+        // Assert — no cash, no broker positions, so allocation base is wallet-only: 1000
+        var position = result.Positions.Should().ContainSingle(p => p.Ticker == "BTC-EUR").Subject;
+        position.TotalShares.Should().Be(1m);
+        position.CurrentMarketValue.Should().Be(1000m);
+        position.CurrentAllocationPercentage.Should().Be(100m);
+        position.TargetAllocationPercentage.Should().Be(50m);
+        result.WalletsMarketValue.Should().Be(1000m);
+        result.AllocationBase.Should().Be(1000m);
+    }
+
+    [Fact]
+    public async Task GetPortfolio_WithWalletAndBrokerPosition_ShouldDilutePercentagesAcrossBothAndSumToHundred()
+    {
+        // Arrange — AAPL bought via broker (market value 1000), BTC in a wallet (market value 1000), no target on either.
+        var userId = Guid.NewGuid();
+        var aapl = fixture.Build<Security>().With(s => s.Ticker, "AAPL").With(s => s.Id, Guid.NewGuid()).Create();
+        var btcEur = fixture.Build<Security>().With(s => s.Ticker, "BTC-EUR").With(s => s.Id, Guid.NewGuid()).Create();
+        var transaction = fixture.Build<Transaction>()
+            .With(t => t.SecurityId, aapl.Id)
+            .With(t => t.TransactionType, TransactionType.Buy)
+            .With(t => t.SharesQuantity, 10m)
+            .With(t => t.SharePrice, 100m)
+            .With(t => t.Fees, 0m)
+            .With(t => t.UserId, userId)
+            .Create();
+
+        autoMocker.GetMock<ITransactionRepository>().Setup(x => x.GetOpenPositionsByUser(userId)).ReturnsAsync(new List<Transaction> { transaction });
+        autoMocker.GetMock<ITransactionRepository>().Setup(x => x.GetAllByUser(userId)).ReturnsAsync(new List<Transaction> { transaction });
+        autoMocker.GetMock<ISecurityRepository>().Setup(x => x.GetByIdsAsync(It.IsAny<IEnumerable<Guid>>()))
+            .ReturnsAsync((IEnumerable<Guid> ids) => new List<Security> { aapl, btcEur }.Where(s => ids.Contains(s.Id)).ToList());
+        autoMocker.GetMock<IMarketPriceService>().Setup(x => x.GetCurrentPricesAsync(It.IsAny<IEnumerable<string>>()))
+            .ReturnsAsync(new Dictionary<string, decimal> { ["AAPL"] = 100m });
+
+        autoMocker.GetMock<IExternalWalletRepository>().Setup(x => x.GetActiveByUserIdAsync(userId))
+            .ReturnsAsync([new ExternalWallet { UserId = userId, Address = "bc1", Chain = Chain.Bitcoin, Label = "MetaMask BTC", IsActive = true }]);
+        btcClient.Setup(c => c.GetBalanceAsync("bc1")).ReturnsAsync(1m);
+        autoMocker.GetMock<ICryptoPriceClient>().Setup(x => x.GetPriceAsync("BTC")).ReturnsAsync(1000m);
+        autoMocker.GetMock<ISecurityRepository>().Setup(x => x.GetByTickersAsync(It.Is<IEnumerable<string>>(t => t.Contains("BTC-EUR"))))
+            .ReturnsAsync(new Dictionary<string, Security> { ["BTC-EUR"] = btcEur });
+
+        // Act
+        var result = await sut.GetPortfolio(userId);
+
+        // Assert — BTC-EUR has no target but still appears (not lost); both positions split 50/50; sum ~= 100
+        var btcPosition = result.Positions.Should().ContainSingle(p => p.Ticker == "BTC-EUR").Subject;
+        btcPosition.TotalShares.Should().Be(1m);
+        btcPosition.TargetAllocationPercentage.Should().BeNull();
+
+        var aaplPosition = result.Positions.Should().ContainSingle(p => p.Ticker == "AAPL").Subject;
+        aaplPosition.CurrentAllocationPercentage.Should().Be(50m);
+        btcPosition.CurrentAllocationPercentage.Should().Be(50m);
+        result.Positions.Sum(p => p.CurrentAllocationPercentage ?? 0m).Should().Be(100m);
+    }
+
+    [Fact]
+    public async Task GetPortfolio_WhenWalletLookupFails_ShouldMarkPartialAndLeaveOtherPositionsUnaffected()
+    {
+        // Arrange
+        var userId = Guid.NewGuid();
+        var aapl = fixture.Build<Security>().With(s => s.Ticker, "AAPL").With(s => s.Id, Guid.NewGuid()).Create();
+        var transaction = fixture.Build<Transaction>()
+            .With(t => t.SecurityId, aapl.Id)
+            .With(t => t.TransactionType, TransactionType.Buy)
+            .With(t => t.SharesQuantity, 10m)
+            .With(t => t.SharePrice, 100m)
+            .With(t => t.Fees, 0m)
+            .With(t => t.UserId, userId)
+            .Create();
+
+        autoMocker.GetMock<ITransactionRepository>().Setup(x => x.GetOpenPositionsByUser(userId)).ReturnsAsync(new List<Transaction> { transaction });
+        autoMocker.GetMock<ITransactionRepository>().Setup(x => x.GetAllByUser(userId)).ReturnsAsync(new List<Transaction> { transaction });
+        autoMocker.GetMock<ISecurityRepository>().Setup(x => x.GetByIdsAsync(It.IsAny<IEnumerable<Guid>>())).ReturnsAsync([aapl]);
+        autoMocker.GetMock<IMarketPriceService>().Setup(x => x.GetCurrentPricesAsync(It.IsAny<IEnumerable<string>>()))
+            .ReturnsAsync(new Dictionary<string, decimal> { ["AAPL"] = 150m });
+
+        autoMocker.GetMock<IExternalWalletRepository>().Setup(x => x.GetActiveByUserIdAsync(userId))
+            .ReturnsAsync([new ExternalWallet { UserId = userId, Address = "bc1", Chain = Chain.Bitcoin, Label = "MetaMask BTC", IsActive = true }]);
+        btcClient.Setup(c => c.GetBalanceAsync("bc1")).ThrowsAsync(new HttpRequestException("rate limited"));
+
+        // Act
+        var result = await sut.GetPortfolio(userId);
+
+        // Assert
+        result.Partial.Should().BeTrue();
+        result.PartialReasons.Should().ContainSingle(r => r.Contains("MetaMask BTC") && r.Contains("rate limited"));
+        var aaplPosition = result.Positions.Should().ContainSingle(p => p.Ticker == "AAPL").Subject;
+        aaplPosition.TotalShares.Should().Be(10m);
+        aaplPosition.CurrentMarketValue.Should().Be(1500m);
+    }
+
+    [Fact]
+    public async Task GetPortfolio_WithWalletValueOnAnUnrelatedTicker_ShouldNotChangeTotalInvestedOrTotalUnrealizedPnL()
+    {
+        // Arrange — AAPL bought at 1000, now worth 1500 (broker P&L = 500). A wallet adds 2000 of BTC-EUR on top.
+        var userId = Guid.NewGuid();
+        var aapl = fixture.Build<Security>().With(s => s.Ticker, "AAPL").With(s => s.Id, Guid.NewGuid()).Create();
+        var btcEur = fixture.Build<Security>().With(s => s.Ticker, "BTC-EUR").With(s => s.Id, Guid.NewGuid()).Create();
+        var transaction = fixture.Build<Transaction>()
+            .With(t => t.SecurityId, aapl.Id)
+            .With(t => t.TransactionType, TransactionType.Buy)
+            .With(t => t.SharesQuantity, 10m)
+            .With(t => t.SharePrice, 100m)
+            .With(t => t.Fees, 0m)
+            .With(t => t.UserId, userId)
+            .Create();
+
+        autoMocker.GetMock<ITransactionRepository>().Setup(x => x.GetOpenPositionsByUser(userId)).ReturnsAsync(new List<Transaction> { transaction });
+        autoMocker.GetMock<ITransactionRepository>().Setup(x => x.GetAllByUser(userId)).ReturnsAsync(new List<Transaction> { transaction });
+        autoMocker.GetMock<ISecurityRepository>().Setup(x => x.GetByIdsAsync(It.IsAny<IEnumerable<Guid>>()))
+            .ReturnsAsync((IEnumerable<Guid> ids) => new List<Security> { aapl, btcEur }.Where(s => ids.Contains(s.Id)).ToList());
+        autoMocker.GetMock<IMarketPriceService>().Setup(x => x.GetCurrentPricesAsync(It.IsAny<IEnumerable<string>>()))
+            .ReturnsAsync(new Dictionary<string, decimal> { ["AAPL"] = 150m });
+
+        autoMocker.GetMock<IExternalWalletRepository>().Setup(x => x.GetActiveByUserIdAsync(userId))
+            .ReturnsAsync([new ExternalWallet { UserId = userId, Address = "bc1", Chain = Chain.Bitcoin, Label = "MetaMask BTC", IsActive = true }]);
+        btcClient.Setup(c => c.GetBalanceAsync("bc1")).ReturnsAsync(2m);
+        autoMocker.GetMock<ICryptoPriceClient>().Setup(x => x.GetPriceAsync("BTC")).ReturnsAsync(1000m);
+        autoMocker.GetMock<ISecurityRepository>().Setup(x => x.GetByTickersAsync(It.Is<IEnumerable<string>>(t => t.Contains("BTC-EUR"))))
+            .ReturnsAsync(new Dictionary<string, Security> { ["BTC-EUR"] = btcEur });
+
+        // Act
+        var result = await sut.GetPortfolio(userId);
+
+        // Assert
+        result.TotalInvested.Should().Be(1000m);
+        result.TotalUnrealizedPnL.Should().Be(500m);
+        result.Positions.Single(p => p.Ticker == "AAPL").UnrealizedPnL.Should().Be(500m);
+    }
+
+    [Fact]
+    public async Task GetPortfolio_WithTwoWalletsOfTheSameCoin_ShouldSumBalancesAndValuesIntoOnePosition()
+    {
+        // Arrange — two separate BTC wallets (e.g. MetaMask + a hardware wallet), same ticker.
+        var userId = Guid.NewGuid();
+        var btcEur = fixture.Build<Security>().With(s => s.Ticker, "BTC-EUR").With(s => s.Id, Guid.NewGuid()).Create();
+
+        autoMocker.GetMock<ITransactionRepository>().Setup(x => x.GetOpenPositionsByUser(userId)).ReturnsAsync(new List<Transaction>());
+        autoMocker.GetMock<ITransactionRepository>().Setup(x => x.GetAllByUser(userId)).ReturnsAsync(new List<Transaction>());
+        autoMocker.GetMock<ISecurityRepository>().Setup(x => x.GetByIdsAsync(It.IsAny<IEnumerable<Guid>>()))
+            .ReturnsAsync((IEnumerable<Guid> ids) => ids.Contains(btcEur.Id) ? [btcEur] : []);
+
+        autoMocker.GetMock<IExternalWalletRepository>().Setup(x => x.GetActiveByUserIdAsync(userId))
+            .ReturnsAsync(
+            [
+                new ExternalWallet { UserId = userId, Address = "bc1-metamask", Chain = Chain.Bitcoin, Label = "MetaMask BTC", IsActive = true },
+                new ExternalWallet { UserId = userId, Address = "bc1-ledger", Chain = Chain.Bitcoin, Label = "Ledger BTC", IsActive = true }
+            ]);
+        btcClient.Setup(c => c.GetBalanceAsync("bc1-metamask")).ReturnsAsync(1m);
+        btcClient.Setup(c => c.GetBalanceAsync("bc1-ledger")).ReturnsAsync(2m);
+        autoMocker.GetMock<ICryptoPriceClient>().Setup(x => x.GetPriceAsync("BTC")).ReturnsAsync(1000m);
+        autoMocker.GetMock<ISecurityRepository>().Setup(x => x.GetByTickersAsync(It.Is<IEnumerable<string>>(t => t.Contains("BTC-EUR"))))
+            .ReturnsAsync(new Dictionary<string, Security> { ["BTC-EUR"] = btcEur });
+
+        // Act
+        var result = await sut.GetPortfolio(userId);
+
+        // Assert — 1 + 2 = 3 BTC, (1+2)*1000 = 3000
+        var position = result.Positions.Should().ContainSingle(p => p.Ticker == "BTC-EUR").Subject;
+        position.TotalShares.Should().Be(3m);
+        position.CurrentMarketValue.Should().Be(3000m);
+        result.WalletsMarketValue.Should().Be(3000m);
+    }
+
+    [Fact]
+    public async Task GetPortfolio_WhenOneWalletFailsAndAnotherSucceeds_ShouldStillMergeTheSuccessfulOne()
+    {
+        // Arrange — BTC wallet fails, ETH wallet (different coin) succeeds; both must be attempted.
+        var userId = Guid.NewGuid();
+        var ethEur = fixture.Build<Security>().With(s => s.Ticker, "ETH-EUR").With(s => s.Id, Guid.NewGuid()).Create();
+
+        autoMocker.GetMock<ITransactionRepository>().Setup(x => x.GetOpenPositionsByUser(userId)).ReturnsAsync(new List<Transaction>());
+        autoMocker.GetMock<ITransactionRepository>().Setup(x => x.GetAllByUser(userId)).ReturnsAsync(new List<Transaction>());
+        autoMocker.GetMock<ISecurityRepository>().Setup(x => x.GetByIdsAsync(It.IsAny<IEnumerable<Guid>>()))
+            .ReturnsAsync((IEnumerable<Guid> ids) => ids.Contains(ethEur.Id) ? [ethEur] : []);
+
+        autoMocker.GetMock<IExternalWalletRepository>().Setup(x => x.GetActiveByUserIdAsync(userId))
+            .ReturnsAsync(
+            [
+                new ExternalWallet { UserId = userId, Address = "bc1", Chain = Chain.Bitcoin, Label = "MetaMask BTC", IsActive = true },
+                new ExternalWallet { UserId = userId, Address = "0xabc", Chain = Chain.Ethereum, Label = "MetaMask ETH", IsActive = true }
+            ]);
+        btcClient.Setup(c => c.GetBalanceAsync("bc1")).ThrowsAsync(new HttpRequestException("rate limited"));
+        ethClient.Setup(c => c.GetBalanceAsync("0xabc")).ReturnsAsync(2m);
+        autoMocker.GetMock<ICryptoPriceClient>().Setup(x => x.GetPriceAsync("ETH")).ReturnsAsync(1500m);
+        autoMocker.GetMock<ISecurityRepository>().Setup(x => x.GetByTickersAsync(It.Is<IEnumerable<string>>(t => t.Contains("ETH-EUR"))))
+            .ReturnsAsync(new Dictionary<string, Security> { ["ETH-EUR"] = ethEur });
+
+        // Act
+        var result = await sut.GetPortfolio(userId);
+
+        // Assert
+        result.Partial.Should().BeTrue();
+        result.PartialReasons.Should().ContainSingle(r => r.Contains("MetaMask BTC"));
+        var ethPosition = result.Positions.Should().ContainSingle(p => p.Ticker == "ETH-EUR").Subject;
+        ethPosition.TotalShares.Should().Be(2m);
+        ethPosition.CurrentMarketValue.Should().Be(3000m);
+    }
+
+    [Fact]
+    public async Task GetPortfolio_WhenWalletTickerHasNoMatchingSecurity_ShouldSkipItWithoutError()
+    {
+        // Arrange — wallet holds a coin (BTC) that has no Security row at all yet (add_security not called).
+        var userId = Guid.NewGuid();
+
+        autoMocker.GetMock<ITransactionRepository>().Setup(x => x.GetOpenPositionsByUser(userId)).ReturnsAsync(new List<Transaction>());
+        autoMocker.GetMock<ITransactionRepository>().Setup(x => x.GetAllByUser(userId)).ReturnsAsync(new List<Transaction>());
+        autoMocker.GetMock<IExternalWalletRepository>().Setup(x => x.GetActiveByUserIdAsync(userId))
+            .ReturnsAsync([new ExternalWallet { UserId = userId, Address = "bc1", Chain = Chain.Bitcoin, Label = "MetaMask BTC", IsActive = true }]);
+        btcClient.Setup(c => c.GetBalanceAsync("bc1")).ReturnsAsync(1m);
+        autoMocker.GetMock<ICryptoPriceClient>().Setup(x => x.GetPriceAsync("BTC")).ReturnsAsync(1000m);
+        // GetByTickersAsync default setup (constructor) returns an empty dictionary -> "BTC-EUR" doesn't resolve.
+
+        // Act
+        var result = await sut.GetPortfolio(userId);
+
+        // Assert — no crash, no position created, nothing merged, not reported as partial (lookup succeeded, just unmapped)
+        result.Positions.Should().BeEmpty();
+        result.WalletsMarketValue.Should().Be(0m);
+        result.Partial.Should().BeFalse();
     }
 }
 

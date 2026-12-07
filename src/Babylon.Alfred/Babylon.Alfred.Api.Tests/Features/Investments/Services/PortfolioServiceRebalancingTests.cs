@@ -26,6 +26,12 @@ public class PortfolioServiceRebalancingTests
             .ToList().ForEach(b => fixture.Behaviors.Remove(b));
         fixture.Behaviors.Add(new OmitOnRecursionBehavior());
 
+        autoMocker.Use<IEnumerable<Babylon.Alfred.Api.Infrastructure.Wallets.IChainBalanceClient>>(
+            Array.Empty<Babylon.Alfred.Api.Infrastructure.Wallets.IChainBalanceClient>());
+        autoMocker.GetMock<IExternalWalletRepository>()
+            .Setup(x => x.GetActiveByUserIdAsync(It.IsAny<Guid>()))
+            .ReturnsAsync(new List<ExternalWallet>());
+
         sut = autoMocker.CreateInstance<PortfolioService>();
 
         var transactions = new List<Transaction> { Buy(aapl, 10m), Buy(msft, 5m) };

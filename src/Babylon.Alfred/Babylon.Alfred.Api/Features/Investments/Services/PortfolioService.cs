@@ -1,5 +1,7 @@
 using Babylon.Alfred.Api.Features.Investments.Models.Responses.Portfolios;
 using Babylon.Alfred.Api.Features.Investments.Shared;
+using Babylon.Alfred.Api.Infrastructure.CryptoPrices;
+using Babylon.Alfred.Api.Infrastructure.Wallets;
 using Babylon.Alfred.Api.Shared.Data.Models;
 using Babylon.Alfred.Api.Shared.Repositories;
 
@@ -10,8 +12,29 @@ public class PortfolioService(
     ISecurityRepository securityRepository,
     IMarketPriceService marketPriceService,
     ICashBalanceService cashBalanceService,
-    IAllocationStrategyRepository allocationStrategyRepository) : IPortfolioService
+    IAllocationStrategyRepository allocationStrategyRepository,
+    IExternalWalletRepository externalWalletRepository,
+    ICryptoPriceClient cryptoPriceClient,
+    IEnumerable<IChainBalanceClient> chainBalanceClients) : IPortfolioService
 {
+    // Mirrors ExternalWalletService's chain->ticker map. Kept separate (not a shared dependency)
+    // because Features must not depend on each other — only Shared/Infrastructure primitives are shared here.
+    private static readonly Dictionary<Chain, string> TickerByChain = new()
+    {
+        [Chain.Ethereum] = "ETH",
+        [Chain.Bitcoin] = "BTC",
+        [Chain.Solana] = "SOL"
+    };
+
+    private sealed record WalletAggregation(
+        Dictionary<Guid, decimal> SharesBySecurityId,
+        Dictionary<Guid, decimal> MarketValueBySecurityId,
+        bool Partial,
+        List<string> PartialReasons)
+    {
+        public static readonly WalletAggregation Empty = new([], [], false, []);
+    }
+
     public async Task<PortfolioResponse> GetPortfolio(Guid userId)
     {
         var effectiveUserId = userId; // No fallback
@@ -21,12 +44,13 @@ public class PortfolioService(
         var buyTransactions = (await transactionRepository.GetOpenPositionsByUser(effectiveUserId)).ToList();
         var targetsBySecurityId = (await allocationStrategyRepository.GetByUserIdAsync(effectiveUserId))
             .ToDictionary(a => a.SecurityId, a => a.TargetPercentage);
+        var walletAggregation = await GetWalletAggregationAsync(effectiveUserId);
 
         var positions = new List<PortfolioPositionDto>();
         decimal totalInvested = 0;
         decimal totalAssetsValue = 0;
 
-        if (buyTransactions.Count > 0 || targetsBySecurityId.Count > 0)
+        if (buyTransactions.Count > 0 || targetsBySecurityId.Count > 0 || walletAggregation.SharesBySecurityId.Count > 0)
         {
             // Get SecurityIds that have open positions
             var securityIdsWithPositions = buyTransactions.Select(t => t.SecurityId).Distinct().ToList();
@@ -41,14 +65,19 @@ public class PortfolioService(
                 .GroupBy(t => t.SecurityId)
                 .ToDictionary(g => g.Key, g => g.ToList());
 
-            // Targeted securities with no transactions at all still need a (empty) group,
-            // so they survive into positionData as a zero-shares buy recommendation.
+            // Targeted securities and wallet-held securities with no transactions at all still need
+            // a (empty) group, so they survive into positionData as a position (buy recommendation,
+            // or a wallet-only holding).
             foreach (var targetedSecurityId in targetsBySecurityId.Keys)
             {
                 transactionsBySecurityId.TryAdd(targetedSecurityId, new List<Transaction>());
             }
+            foreach (var walletSecurityId in walletAggregation.SharesBySecurityId.Keys)
+            {
+                transactionsBySecurityId.TryAdd(walletSecurityId, new List<Transaction>());
+            }
 
-            positions = await CreatePositionsAsync(transactionsBySecurityId, targetsBySecurityId, cashAmount);
+            positions = await CreatePositionsAsync(transactionsBySecurityId, targetsBySecurityId, cashAmount, walletAggregation);
 
             // Order by total invested (descending), so largest positions appear first
             positions = positions
@@ -60,13 +89,17 @@ public class PortfolioService(
         }
 
         var totalValue = totalAssetsValue;
+        var walletsMarketValue = walletAggregation.MarketValueBySecurityId.Values.Sum();
 
+        // Unrealized P&L is broker-only: wallets have no cost basis, so their value must not
+        // appear as a phantom gain. Back it out of the wallet-inclusive totalAssetsValue.
+        var brokerOnlyAssetsValue = totalAssetsValue - walletsMarketValue;
         decimal? totalUnrealizedPnL = null;
         decimal? totalUnrealizedPnLPercentage = null;
 
-        if (totalAssetsValue > 0 && totalInvested > 0)
+        if (brokerOnlyAssetsValue > 0 && totalInvested > 0)
         {
-            totalUnrealizedPnL = Math.Round(totalAssetsValue - totalInvested, 2);
+            totalUnrealizedPnL = Math.Round(brokerOnlyAssetsValue - totalInvested, 2);
             totalUnrealizedPnLPercentage = Math.Round((totalUnrealizedPnL.Value / totalInvested) * 100, 2);
         }
 
@@ -77,8 +110,69 @@ public class PortfolioService(
             TotalInvested = totalInvested,
             TotalMarketValue = totalValue > 0 ? totalValue : null,
             TotalUnrealizedPnL = totalUnrealizedPnL,
-            TotalUnrealizedPnLPercentage = totalUnrealizedPnLPercentage
+            TotalUnrealizedPnLPercentage = totalUnrealizedPnLPercentage,
+            WalletsMarketValue = walletsMarketValue,
+            AllocationBase = totalValue + cashAmount,
+            Partial = walletAggregation.Partial,
+            PartialReasons = walletAggregation.PartialReasons
         };
+    }
+
+    /// <summary>
+    /// Fetches the user's self-custody wallet balances (live chain balance x live price, same as
+    /// get_wallet_value) and maps each one onto its matching Security (e.g. wallet "BTC" -> "BTC-EUR"),
+    /// so wallet holdings can be merged into the matching position instead of being invisible to
+    /// rebalancing. Wallets whose mapped ticker has no Security row yet are skipped (call add_security first).
+    /// </summary>
+    private async Task<WalletAggregation> GetWalletAggregationAsync(Guid userId)
+    {
+        var wallets = await externalWalletRepository.GetActiveByUserIdAsync(userId);
+        if (wallets.Count == 0)
+        {
+            return WalletAggregation.Empty;
+        }
+
+        var available = new Dictionary<string, (decimal Balance, decimal MarketValue)>();
+        var partialReasons = new List<string>();
+
+        foreach (var wallet in wallets)
+        {
+            var ticker = TickerByChain[wallet.Chain];
+            var mappedTicker = $"{ticker}-EUR";
+            var client = chainBalanceClients.First(c => c.Chain == wallet.Chain);
+
+            try
+            {
+                var balance = await client.GetBalanceAsync(wallet.Address);
+                var price = await cryptoPriceClient.GetPriceAsync(ticker) ?? 0m;
+                var marketValue = balance * price;
+
+                var existing = available.GetValueOrDefault(mappedTicker);
+                available[mappedTicker] = (existing.Balance + balance, existing.MarketValue + marketValue);
+            }
+            catch (Exception ex)
+            {
+                partialReasons.Add($"{wallet.Label} ({ticker}): {ex.Message}");
+            }
+        }
+
+        var securitiesByTicker = available.Count > 0
+            ? await securityRepository.GetByTickersAsync(available.Keys)
+            : new Dictionary<string, Security>();
+
+        var sharesBySecurityId = new Dictionary<Guid, decimal>();
+        var marketValueBySecurityId = new Dictionary<Guid, decimal>();
+
+        foreach (var (ticker, (balance, marketValue)) in available)
+        {
+            if (securitiesByTicker.TryGetValue(ticker, out var security))
+            {
+                sharesBySecurityId[security.Id] = balance;
+                marketValueBySecurityId[security.Id] = marketValue;
+            }
+        }
+
+        return new WalletAggregation(sharesBySecurityId, marketValueBySecurityId, partialReasons.Count > 0, partialReasons);
     }
 
     /// <summary>
@@ -88,7 +182,8 @@ public class PortfolioService(
     private async Task<List<PortfolioPositionDto>> CreatePositionsAsync(
         Dictionary<Guid, List<Transaction>> transactionsBySecurityId,
         Dictionary<Guid, decimal> targetsBySecurityId,
-        decimal cashAmount)
+        decimal cashAmount,
+        WalletAggregation walletAggregation)
     {
         // Fetch all securities by SecurityId
         var securityIds = transactionsBySecurityId.Keys.ToList();
@@ -106,22 +201,27 @@ public class PortfolioService(
             var ticker = security?.Ticker ?? string.Empty;
             var positionTransactions = MapToTransactionDtos(group.Value);
             var fifoResult = PortfolioCalculator.Calculate(positionTransactions);
-            var totalShares = fifoResult.TotalShares;
             var averageSharePrice = fifoResult.AverageSharePrice;
             var costBasis = fifoResult.CostBasis;
             var totalInvested = costBasis;
             var currentPrice = marketPrices.GetValueOrDefault(ticker, 0);
-            var currentMarketValue = totalShares * currentPrice;
+            var brokerMarketValue = fifoResult.TotalShares * currentPrice;
+
+            var walletShares = walletAggregation.SharesBySecurityId.GetValueOrDefault(group.Key, 0m);
+            var walletMarketValue = walletAggregation.MarketValueBySecurityId.GetValueOrDefault(group.Key, 0m);
 
             return new
             {
                 SecurityId = group.Key,
                 Security = security,
                 Ticker = ticker,
-                TotalShares = totalShares,
+                TotalShares = fifoResult.TotalShares + walletShares,
                 AverageSharePrice = averageSharePrice,
                 TotalInvested = totalInvested,
-                CurrentMarketValue = currentMarketValue
+                // Combined (broker + wallet) value, used for display and allocation %.
+                CurrentMarketValue = brokerMarketValue + walletMarketValue,
+                // Broker-only value, used for P&L — wallets have no cost basis to compare against.
+                BrokerMarketValue = brokerMarketValue
             };
         })
         // Keep positions with open shares, plus targeted-but-unheld securities (buy recommendation)
@@ -165,9 +265,9 @@ public class PortfolioService(
             decimal? unrealizedPnL = null;
             decimal? unrealizedPnLPercentage = null;
 
-            if (p.CurrentMarketValue > 0 && p.TotalInvested > 0)
+            if (p.BrokerMarketValue > 0 && p.TotalInvested > 0)
             {
-                unrealizedPnL = p.CurrentMarketValue - p.TotalInvested;
+                unrealizedPnL = p.BrokerMarketValue - p.TotalInvested;
                 unrealizedPnLPercentage = (unrealizedPnL / p.TotalInvested) * 100;
             }
 
