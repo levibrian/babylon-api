@@ -35,6 +35,32 @@ public class ImportToolTests
         await act.Should().ThrowAsync<UnauthorizedAccessException>();
     }
 
+    [Fact]
+    public async Task ImportRevolutXTransactions_ReturnsServiceResultForCallersUserId()
+    {
+        var userId = Guid.NewGuid();
+        var user = Principal(userId);
+        var transactionsJson = "[]";
+        var expected = new ImportResult { Imported = 1, SkippedDuplicates = 0 };
+        var revolutXImportService = new Mock<IRevolutXImportService>();
+        revolutXImportService.Setup(x => x.ImportRevolutXTransactions(userId, transactionsJson)).ReturnsAsync(expected);
+
+        var result = await ImportTool.ImportRevolutXTransactions(user, revolutXImportService.Object, transactionsJson);
+
+        result.Should().BeSameAs(expected);
+        revolutXImportService.Verify(x => x.ImportRevolutXTransactions(userId, transactionsJson), Times.Once);
+    }
+
+    [Fact]
+    public async Task ImportRevolutXTransactions_WithoutAuthenticatedUser_Throws()
+    {
+        var revolutXImportService = new Mock<IRevolutXImportService>();
+
+        Func<Task> act = () => ImportTool.ImportRevolutXTransactions(new ClaimsPrincipal(new ClaimsIdentity()), revolutXImportService.Object, "[]");
+
+        await act.Should().ThrowAsync<UnauthorizedAccessException>();
+    }
+
     private static ClaimsPrincipal Principal(Guid userId)
         => new(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, userId.ToString())], "test"));
 }

@@ -257,7 +257,9 @@ public class TransactionService(
 
     private static Transaction CreateTransactionEntity(Guid userId, CreateTransactionRequest request, Guid securityId)
     {
-        var transactionDate = request.Date?.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc) ?? DateTime.UtcNow;
+        var transactionDate = request.Timestamp
+            ?? request.Date?.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)
+            ?? DateTime.UtcNow;
         var sharePrice = request.TransactionType == TransactionType.Dividend
             ? DividendCalculator.CalculateSharePriceForDividend(request)
             : request.SharePrice;

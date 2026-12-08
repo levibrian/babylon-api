@@ -7,5 +7,6 @@ public static class ServiceCollectionExtensions
     public static void RegisterImportServices(this IServiceCollection services)
     {
         services.AddScoped<ICsvImportService, CsvImportService>();
+        services.AddScoped<IRevolutXImportService, RevolutXImportService>();
     }
 }

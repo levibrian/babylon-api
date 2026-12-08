@@ -17,5 +17,6 @@ public interface ITransactionRepository
     Task UpdateBulkAsync(IList<Transaction> transactions, CancellationToken cancellationToken = default);
     Task<Transaction> Delete(Guid transactionId, Guid userId);
     Task<IReadOnlySet<string>> GetExistingImportFingerprintsAsync(Guid userId, IEnumerable<string> fingerprints);
+    Task<Transaction?> GetByImportFingerprintAsync(Guid userId, string fingerprint);
 }
 
