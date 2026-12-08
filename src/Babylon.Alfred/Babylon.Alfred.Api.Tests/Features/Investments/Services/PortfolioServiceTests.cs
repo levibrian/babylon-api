@@ -56,7 +56,7 @@ public class PortfolioServiceTests
             .Setup(x => x.GetCurrentPricesAsync(It.IsAny<IEnumerable<string>>()))
             .ReturnsAsync(new Dictionary<string, decimal>());
         autoMocker.GetMock<ICashBalanceService>()
-            .Setup(x => x.GetBalanceAsync(It.IsAny<Guid>()))
+            .Setup(x => x.GetBalanceAsync(It.IsAny<Guid>(), It.IsAny<string>()))
             .ReturnsAsync(0m);
         autoMocker.GetMock<IAllocationStrategyRepository>()
             .Setup(x => x.GetByUserIdAsync(It.IsAny<Guid>()))
@@ -504,7 +504,7 @@ public class PortfolioServiceTests
         var cashAmount = 5000m;
 
         autoMocker.GetMock<ITransactionRepository>().Setup(x => x.GetOpenPositionsByUser(userId)).ReturnsAsync(new List<Transaction>());
-        autoMocker.GetMock<ICashBalanceService>().Setup(x => x.GetBalanceAsync(userId)).ReturnsAsync(cashAmount);
+        autoMocker.GetMock<ICashBalanceService>().Setup(x => x.GetBalanceAsync(userId, "Trade Republic")).ReturnsAsync(cashAmount);
 
         // Act
         var result = await sut.GetPortfolio(userId);
@@ -537,7 +537,7 @@ public class PortfolioServiceTests
         autoMocker.GetMock<ITransactionRepository>().Setup(x => x.GetOpenPositionsByUser(userId)).ReturnsAsync(new List<Transaction> { transaction });
         autoMocker.GetMock<ITransactionRepository>().Setup(x => x.GetAllByUser(userId)).ReturnsAsync(new List<Transaction> { transaction });
         autoMocker.GetMock<ISecurityRepository>().Setup(x => x.GetByIdsAsync(It.IsAny<IEnumerable<Guid>>())).ReturnsAsync(new List<Security> { security });
-        autoMocker.GetMock<ICashBalanceService>().Setup(x => x.GetBalanceAsync(userId)).ReturnsAsync(cashAmount);
+        autoMocker.GetMock<ICashBalanceService>().Setup(x => x.GetBalanceAsync(userId, "Trade Republic")).ReturnsAsync(cashAmount);
 
         // Market Price for AAPL is 100
         autoMocker.GetMock<IMarketPriceService>().Setup(x => x.GetCurrentPricesAsync(It.IsAny<IEnumerable<string>>()))
@@ -573,7 +573,7 @@ public class PortfolioServiceTests
         autoMocker.GetMock<ISecurityRepository>().Setup(x => x.GetByIdsAsync(It.IsAny<IEnumerable<Guid>>()))
             .ReturnsAsync((IEnumerable<Guid> securityIds) =>
                 securityIds.Contains(voo.Id) ? new List<Security> { voo } : new List<Security>());
-        autoMocker.GetMock<ICashBalanceService>().Setup(x => x.GetBalanceAsync(userId)).ReturnsAsync(cashAmount);
+        autoMocker.GetMock<ICashBalanceService>().Setup(x => x.GetBalanceAsync(userId, "Trade Republic")).ReturnsAsync(cashAmount);
         autoMocker.GetMock<IAllocationStrategyRepository>().Setup(x => x.GetByUserIdAsync(userId))
             .ReturnsAsync(new List<AllocationStrategy> { new() { SecurityId = voo.Id, TargetPercentage = 20m } });
 

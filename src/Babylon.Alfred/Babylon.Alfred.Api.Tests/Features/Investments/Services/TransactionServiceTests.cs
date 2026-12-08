@@ -119,6 +119,72 @@ public class TransactionServiceTests
     }
 
     [Fact]
+    public async Task Create_WithNoBroker_ShouldDefaultToTradeRepublic()
+    {
+        // Arrange
+        var request = fixture.Build<CreateTransactionRequest>()
+            .With(r => r.Tax, 0m)
+            .With(r => r.SharesQuantity, 10m)
+            .With(r => r.SharePrice, 100m)
+            .With(r => r.Fees, 5m)
+            .With(r => r.Broker, (string?)null)
+            .Create();
+        var security = fixture.Build<Security>()
+            .With(c => c.Ticker, request.Ticker)
+            .With(c => c.Id, Guid.NewGuid())
+            .Create();
+
+        autoMocker.GetMock<ISecurityRepository>()
+            .Setup(x => x.GetByTickerAsync(request.Ticker))
+            .ReturnsAsync(security);
+
+        Transaction? capturedTransaction = null;
+        autoMocker.GetMock<ITransactionRepository>()
+            .Setup(x => x.Add(It.IsAny<Transaction>()))
+            .Callback<Transaction>(t => capturedTransaction = t)
+            .ReturnsAsync((Transaction t) => t);
+
+        // Act
+        await sut.Create(Guid.NewGuid(), request);
+
+        // Assert
+        capturedTransaction!.Broker.Should().Be("Trade Republic");
+    }
+
+    [Fact]
+    public async Task Create_WithBroker_ShouldPersistGivenBroker()
+    {
+        // Arrange
+        var request = fixture.Build<CreateTransactionRequest>()
+            .With(r => r.Tax, 0m)
+            .With(r => r.SharesQuantity, 10m)
+            .With(r => r.SharePrice, 100m)
+            .With(r => r.Fees, 5m)
+            .With(r => r.Broker, "Revolut X")
+            .Create();
+        var security = fixture.Build<Security>()
+            .With(c => c.Ticker, request.Ticker)
+            .With(c => c.Id, Guid.NewGuid())
+            .Create();
+
+        autoMocker.GetMock<ISecurityRepository>()
+            .Setup(x => x.GetByTickerAsync(request.Ticker))
+            .ReturnsAsync(security);
+
+        Transaction? capturedTransaction = null;
+        autoMocker.GetMock<ITransactionRepository>()
+            .Setup(x => x.Add(It.IsAny<Transaction>()))
+            .Callback<Transaction>(t => capturedTransaction = t)
+            .ReturnsAsync((Transaction t) => t);
+
+        // Act
+        await sut.Create(Guid.NewGuid(), request);
+
+        // Assert
+        capturedTransaction!.Broker.Should().Be("Revolut X");
+    }
+
+    [Fact]
     public async Task Create_WithNullTicker_ShouldThrowArgumentException()
     {
         // Arrange
@@ -890,7 +956,7 @@ public class TransactionServiceTests
 
         // Assert
         autoMocker.GetMock<ITransactionRepository>().Verify(x => x.Delete(transactionId, userId), Times.Once);
-        autoMocker.GetMock<ICashBalanceService>().Verify(x => x.RevertTransactionAsync(userId, transaction.TransactionType, transaction.TotalAmount), Times.Once);
+        autoMocker.GetMock<ICashBalanceService>().Verify(x => x.RevertTransactionAsync(userId, transaction.TransactionType, transaction.TotalAmount, "Trade Republic"), Times.Once);
     }
 
     [Fact]

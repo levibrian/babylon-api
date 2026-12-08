@@ -6,16 +6,16 @@ namespace Babylon.Alfred.Api.Shared.Repositories;
 
 public class CashBalanceRepository(BabylonDbContext context) : ICashBalanceRepository
 {
-    public async Task<CashBalance?> GetByUserIdAsync(Guid userId)
+    public async Task<CashBalance?> GetByUserIdAsync(Guid userId, string broker)
     {
         return await context.CashBalances
-            .FirstOrDefaultAsync(c => c.UserId == userId);
+            .FirstOrDefaultAsync(c => c.UserId == userId && c.Broker == broker);
     }
 
     public async Task<CashBalance> AddOrUpdateAsync(CashBalance cashBalance)
     {
         var existing = await context.CashBalances
-            .FirstOrDefaultAsync(c => c.UserId == cashBalance.UserId);
+            .FirstOrDefaultAsync(c => c.UserId == cashBalance.UserId && c.Broker == cashBalance.Broker);
 
         if (existing == null)
         {

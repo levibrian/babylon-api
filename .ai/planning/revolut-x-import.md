@@ -2,7 +2,24 @@
 
 Dec 7, 2026 · @Brian
 
-**Status: spec lista, sin construir (2026-12-07).** v1: import vía conector + tool nueva `import_revolut_x_transactions`, sin credenciales guardadas. v2 (lectura directa con API key, job diario) queda fuera.
+**Status: spec cerrada, sin construir (2026-12-08, revisada tras grilling).** v1: import vía conector + tool nueva `import_revolut_x_transactions`, sin credenciales guardadas. v2 (lectura directa con API key, job diario) queda fuera.
+
+## Plan de implementación (3 fases)
+
+- **Fase A — Broker. [Hecho 2026-12-08]** Columna `Broker` (string, no enum) en `Transaction` y `CashBalance`. Migración: nullable → backfill `"Trade Republic"` en todo lo existente → NOT NULL. `set_cash_balance` acepta `broker` opcional (default `"Trade Republic"`, no rompe nada).
+  - **`CashBalance` cambió de PK=`UserId` a PK=`(UserId, Broker)`** desde Fase A, no en Fase C — evita re-migrar cuando llegue `cashByBroker`. `User.CashBalance` (1:1) pasó a `User.CashBalances` (1:N).
+  - **Allow-list de brokers**, no tabla: `SupportedBrokers` (`Features/Investments/Shared/SupportedBrokers.cs`) con `TradeRepublic`/`RevolutX` como únicos valores válidos hoy. `CashBalanceService.UpdateManualBalanceAsync` tira `ArgumentException` si `broker` no matchea — cubre el único punto donde `broker` entra como string libre (`set_cash_balance` MCP tool). Se descartó una tabla `Broker` (FK/seed/join) por ser estructura especulativa para un set cerrado de 2 valores fijados en código, no input de usuario.
+  - Migración `20261208163249_AddBrokerToTransactionAndCashBalance` aplicada a `babylon_dev`. 469/471 tests (2 skips preexistentes).
+- **Fase B — Import tool.** `import_revolut_x_transactions`, mapeo por tipo, `FrankfurterFxClient` para HYPE, `Security.QuoteCurrency`. Reusa `ImportSource`/`ImportFingerprint` (las mismas columnas del import de TR) para el dedupe — no hacen falta columnas nuevas.
+- **Fase C — Portfolio.** `get_portfolio` con desglose por broker, `get_transactions` con `broker`/`externalId`, `get_rebalancing` sin cambios de lógica (usa la base nueva).
+
+## Decisiones de diseño (grilling 2026-12-08)
+
+- **`send`/`receive`/`stake`/`un_stake`/`reward` NO se importan en v1** — van a `errors`, igual que antes. El historial real de Brian no tiene ninguno hoy, y construir `TransferIn`/`TransferOut` sin un caso real para probarlos es prematuro. Se construyen el día que aparezca una transferencia real a MetaMask (conecta con Phase 2 de External Wallets).
+- **HYPE en EUR: `Security.QuoteCurrency` + Frankfurter, no un `if` especial para HYPE.** Yahoo da el precio de HYPE en USD (no existe `HYPE-EUR`). Se agrega `QuoteCurrency` a `Security` (nullable, implícito EUR hoy) — dice en qué moneda viene el precio de mercado de ese ticker, no la moneda de las transacciones. `PortfolioService` convierte vía `FrankfurterFxClient` (ECB, free, sin key — `api.frankfurter.app`) cuando `QuoteCurrency != EUR`. HYPE es el único caso real hoy, pero el mecanismo no queda hardcodeado a HYPE.
+- **No es multi-currency.** Las transacciones de Revolut X ya llegan en EUR (`source.amount`); no se convierte costo base, no hay `TransactionCurrency`. Transacciones en monedas distintas de EUR (comprar en USD, etc.) es una feature separada y futura.
+- **Parqueado para esa futura feature de multi-currency:** separar `Security` en `Security` (ISIN-level) + `Listing` (ticker-level: exchange, `QuoteCurrency`) — hoy `Security` ya es "listing" en la práctica (único por `Ticker`, `Isin` no único a propósito). Ver `.ai/ideas.md`. No se construye en esta feature — ningún holding tiene hoy el mismo ISIN en dos listings a la vez.
+- **Fee en unidades de cripto: no se guarda.** `Fees` sigue siendo solo EUR (`numeric(18,4)`, ya existente). Ninguno de los criterios de aceptación lo necesita.
 
 ## Objetivo
 
@@ -20,9 +37,10 @@ La v1 importa el historial de Revolut X y lo mantiene al día, con Claude pasand
 | --- | --- |
 | Compras y ventas spot contra EUR (y USD si las hubiera) | Poner órdenes en Revolut X |
 | Comisiones de cada compra o venta | Staking y recompensas (hoy no hay) |
-| Envíos a MetaMask y recepciones desde afuera | Sub-cuentas de Revolut X distintas de la 0 |
-| Saldo en EUR de Revolut X como cash del broker | Cálculo fiscal de crypto (sigue en babylon-fiscal-es) |
-| Import repetible sin duplicados | Precios históricos para P&L de períodos pasados |
+| Saldo en EUR de Revolut X como cash del broker | Sub-cuentas de Revolut X distintas de la 0 |
+| Import repetible sin duplicados | Cálculo fiscal de crypto (sigue en babylon-fiscal-es) |
+|  | Envíos a MetaMask y recepciones desde afuera (`send`/`receive` → `errors` hasta que haya un caso real) |
+|  | Precios históricos para P&L de períodos pasados |
 
 ## Datos de origen
 
@@ -64,9 +82,7 @@ Una tool nueva, `import_revolut_x_transactions`, que funcione igual que `import_
 | --- | --- | --- | --- | --- |
 | `buy` | Buy | `destination.amount` | `source.amount` (EUR) | totalAmount ÷ shares |
 | `sell` | Sell (cantidad positiva) | `source.amount` | `destination.amount` (EUR) | totalAmount ÷ shares |
-| `send` | Transfer out (nuevo) | `source.amount` | costo base proporcional | — |
-| `receive` | Transfer in (nuevo) | `destination.amount` | 0 o costo informado | — |
-| `stake`, `un_stake`, `reward` | No se importan en v1: van a `errors` con motivo |  |  |  |
+| `send`, `receive`, `stake`, `un_stake`, `reward` | No se importan en v1: van a `errors` con motivo (ver "Decisiones de diseño") |  |  |  |
 
 3. **Fecha.** `processed_date` en UTC. La hora se guarda: hay varias compras el mismo día.
 4. **Estados.** Solo `completed`. Si un id ya importado vuelve como `reverted`, se borra la transacción y se avisa en la respuesta.
@@ -75,7 +91,7 @@ Una tool nueva, `import_revolut_x_transactions`, que funcione igual que `import_
 7. **Securities.** Mapa fijo moneda → ticker: BTC → BTC-EUR, ETH → ETH-EUR, SOL → SOL-EUR, LINK → LINK-EUR, HYPE → HYPE32196-USD. Yahoo Finance no tiene HYPE-EUR, así que HYPE se valora en USD y se convierte a EUR. Una moneda sin security va a `errors` y no se importa.
 8. **Broker.** Cada transacción guarda `broker = "Revolut X"` (las de TR, `"Trade Republic"`), para separar posiciones y cash por broker. Hoy Babylon no tiene ese concepto: ni `get_transactions` ni `get_portfolio` traen broker o cuenta. Es el cambio más grande de la feature.
 9. **Cash en EUR.** Se toma de `revx_get_balances` y se carga con `set_cash_balance` por broker. Las compras se pagan desde la cuenta de Revolut, no desde Revolut X, así que no restan cash de Revolut X.
-10. **Transferencias a MetaMask.** Un `send` baja las unidades de Revolut X y no realiza P&L. El costo base de lo que sale se registra para que no se pierda el día que Babylon le dé costo a las wallets. En el historial actual no hay ninguna.
+10. **Transferencias a MetaMask.** Fuera de v1 (ver "Decisiones de diseño") — `send`/`receive` van a `errors`. En el historial actual no hay ninguna; se construye cuando aparezca una real.
 
 ## Cambios en las tools existentes
 
@@ -85,7 +101,7 @@ Una tool nueva, `import_revolut_x_transactions`, que funcione igual que `import_
 | --- | --- |
 | `get_portfolio` | Las posiciones crypto incluyen las unidades, el invertido y el P&L de Revolut X. Cada posición trae el desglose por broker (`brokers: [{broker, shares, invested, marketValue}]`). Las wallets se siguen sumando como hoy, sin costo base |
 | `get_portfolio` | `cashAmount` pasa a ser la suma de todos los brokers, con `cashByBroker` al lado. `TotalMarketValue` y los % incluyen Revolut X |
-| `get_portfolio` | HYPE valuada en EUR (convertir USD → EUR con el FX del día), como el resto |
+| `get_portfolio` | HYPE valuada en EUR: `Security.QuoteCurrency="USD"` + `FrankfurterFxClient` convierte el precio de Yahoo a EUR antes de calcular market value |
 | `get_transactions` | Cada transacción trae `broker` y, si es de Revolut X, `externalId`. Aparecen los tipos `TransferIn` y `TransferOut` |
 | `set_cash_balance` | Acepta `broker`. Sin ese parámetro sigue siendo Trade Republic, para no romper nada |
 | `get_rebalancing` | Sin cambios de lógica: usa la base nueva |

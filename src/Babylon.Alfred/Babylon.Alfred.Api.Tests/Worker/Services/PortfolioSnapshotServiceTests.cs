@@ -420,7 +420,7 @@ public class PortfolioSnapshotServiceTests
             .ReturnsAsync(transactions);
 
         autoMocker.GetMock<ICashBalanceRepository>()
-            .Setup(r => r.GetByUserIdAsync(userId))
+            .Setup(r => r.GetByUserIdAsync(userId, "Trade Republic"))
             .ReturnsAsync((CashBalance?)null);
 
         autoMocker.GetMock<ISecurityRepository>()

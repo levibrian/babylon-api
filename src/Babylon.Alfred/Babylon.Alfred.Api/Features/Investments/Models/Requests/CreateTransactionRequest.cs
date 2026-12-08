@@ -17,4 +17,5 @@ public record CreateTransactionRequest
 
     public string? ImportSource { get; init; }
     public string? ImportFingerprint { get; init; }
+    public string? Broker { get; init; }
 }

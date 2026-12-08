@@ -43,7 +43,7 @@ public class PortfolioServiceRebalancingTests
         autoMocker.GetMock<IMarketPriceService>()
             .Setup(x => x.GetCurrentPricesAsync(It.IsAny<IEnumerable<string>>()))
             .ReturnsAsync(new Dictionary<string, decimal> { { "AAPL", 100m }, { "MSFT", 100m } });
-        autoMocker.GetMock<ICashBalanceService>().Setup(x => x.GetBalanceAsync(userId)).ReturnsAsync(500m);
+        autoMocker.GetMock<ICashBalanceService>().Setup(x => x.GetBalanceAsync(userId, "Trade Republic")).ReturnsAsync(500m);
         autoMocker.GetMock<IAllocationStrategyRepository>()
             .Setup(x => x.GetByUserIdAsync(It.IsAny<Guid>()))
             .ReturnsAsync(new List<AllocationStrategy>());

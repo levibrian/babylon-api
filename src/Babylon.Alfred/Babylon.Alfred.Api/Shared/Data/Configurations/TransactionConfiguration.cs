@@ -22,6 +22,7 @@ public class TransactionConfiguration : IEntityTypeConfiguration<Transaction>
         entity.Property(e => e.UserId);
         entity.Property(e => e.ImportSource).HasMaxLength(50);
         entity.Property(e => e.ImportFingerprint).HasMaxLength(100);
+        entity.Property(e => e.Broker).IsRequired().HasMaxLength(50);
 
         entity.ToTable("transactions");
 

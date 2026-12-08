@@ -276,7 +276,8 @@ public class TransactionService(
             Tax = request.Tax,
             UserId = userId,
             ImportSource = request.ImportSource,
-            ImportFingerprint = request.ImportFingerprint
+            ImportFingerprint = request.ImportFingerprint,
+            Broker = request.Broker ?? SupportedBrokers.TradeRepublic
         };
     }
 
