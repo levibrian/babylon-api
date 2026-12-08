@@ -41,7 +41,7 @@ public class TransactionServiceTests
         fixture.Customize<Transaction>(c => c.With(t => t.Tax, 0m));
         fixture.Customize<PortfolioTransactionDto>(c => c.With(t => t.Tax, 0m));
         fixture.Customize<TransactionDto>(c => c.With(t => t.Tax, 0m));
-        fixture.Customize<CreateTransactionRequest>(c => c.With(t => t.Tax, 0m));
+        fixture.Customize<CreateTransactionRequest>(c => c.With(t => t.Tax, 0m).With(t => t.Broker, (string?)null));
         fixture.Customize<UpdateTransactionRequest>(c => c.With(t => t.Tax, (decimal?)null));
 
         sut = autoMocker.CreateInstance<TransactionService>();
@@ -52,6 +52,7 @@ public class TransactionServiceTests
     {
         // Arrange
         var request = fixture.Build<CreateTransactionRequest>()
+            .With(r => r.Broker, (string?)null)
             .With(r => r.Tax, 0m)
             .With(r => r.SharesQuantity, 10m)
             .With(r => r.SharePrice, 100m)
@@ -87,6 +88,7 @@ public class TransactionServiceTests
     {
         // Arrange
         var request = fixture.Build<CreateTransactionRequest>()
+            .With(r => r.Broker, (string?)null)
             .With(r => r.Tax, 0m)
             .With(r => r.SharesQuantity, 10m)
             .With(r => r.SharePrice, 100m)
@@ -123,6 +125,7 @@ public class TransactionServiceTests
     {
         // Arrange
         var request = fixture.Build<CreateTransactionRequest>()
+            .With(r => r.Broker, (string?)null)
             .With(r => r.Tax, 0m)
             .With(r => r.SharesQuantity, 10m)
             .With(r => r.SharePrice, 100m)
@@ -156,6 +159,7 @@ public class TransactionServiceTests
     {
         // Arrange
         var request = fixture.Build<CreateTransactionRequest>()
+            .With(r => r.Broker, (string?)null)
             .With(r => r.Tax, 0m)
             .With(r => r.SharesQuantity, 10m)
             .With(r => r.SharePrice, 100m)
@@ -178,10 +182,71 @@ public class TransactionServiceTests
             .ReturnsAsync((Transaction t) => t);
 
         // Act
-        await sut.Create(Guid.NewGuid(), request);
+        var userId = Guid.NewGuid();
+        await sut.Create(userId, request);
 
         // Assert
         capturedTransaction!.Broker.Should().Be("Revolut X");
+        autoMocker.GetMock<ICashBalanceService>().Verify(x =>
+            x.ProcessTransactionAsync(userId, request.TransactionType, It.IsAny<decimal>(), "Revolut X"), Times.Once);
+    }
+
+    [Fact]
+    public async Task Create_WithUnsupportedBroker_ShouldThrowArgumentException()
+    {
+        // Arrange
+        var request = fixture.Build<CreateTransactionRequest>()
+            .With(r => r.Broker, (string?)null)
+            .With(r => r.Tax, 0m)
+            .With(r => r.SharesQuantity, 10m)
+            .With(r => r.SharePrice, 100m)
+            .With(r => r.Fees, 5m)
+            .With(r => r.Broker, "Revolut-X")
+            .Create();
+
+        // Act
+        Func<Task> act = async () => await sut.Create(Guid.NewGuid(), request);
+
+        // Assert
+        await act.Should().ThrowAsync<ArgumentException>()
+            .WithMessage("*Unsupported broker*");
+    }
+
+    [Fact]
+    public async Task CreateBulk_ShouldApplyCashImpactPerTransactionsOwnBroker()
+    {
+        // Arrange
+        var userId = Guid.NewGuid();
+        var security = fixture.Build<Security>()
+            .With(c => c.Ticker, "AAPL")
+            .With(c => c.Id, Guid.NewGuid())
+            .Create();
+        var requests = new List<CreateTransactionRequest>
+        {
+            fixture.Build<CreateTransactionRequest>()
+            .With(r => r.Broker, (string?)null)
+                .With(r => r.Ticker, "AAPL")
+                .With(r => r.Tax, 0m)
+                .With(r => r.SharesQuantity, 10m)
+                .With(r => r.SharePrice, 100m)
+                .With(r => r.Fees, 5m)
+                .With(r => r.Broker, "Revolut X")
+                .Create()
+        };
+
+        autoMocker.GetMock<ISecurityRepository>()
+            .Setup(x => x.GetByTickersAsync(It.IsAny<IEnumerable<string>>()))
+            .ReturnsAsync(new Dictionary<string, Security> { ["AAPL"] = security });
+        autoMocker.GetMock<ITransactionRepository>()
+            .Setup(x => x.AddBulk(It.IsAny<IList<Transaction?>>()))
+            .ReturnsAsync((IList<Transaction?> t) => t);
+
+        // Act
+        await sut.CreateBulk(userId, requests);
+
+        // Assert
+        autoMocker.GetMock<ICashBalanceService>().Verify(x =>
+            x.ProcessTransactionAsync(userId, TransactionType.Buy, It.IsAny<decimal>(), "Revolut X"), Times.Once);
     }
 
     [Fact]
@@ -189,6 +254,7 @@ public class TransactionServiceTests
     {
         // Arrange
         var request = fixture.Build<CreateTransactionRequest>()
+            .With(r => r.Broker, (string?)null)
             .With(r => r.Ticker, (string)null!)
             .With(r => r.SharesQuantity, 10m)
             .With(r => r.SharePrice, 100m)
@@ -207,6 +273,7 @@ public class TransactionServiceTests
     {
         // Arrange
         var request = fixture.Build<CreateTransactionRequest>()
+            .With(r => r.Broker, (string?)null)
             .With(r => r.Ticker, string.Empty)
             .With(r => r.SharesQuantity, 10m)
             .With(r => r.SharePrice, 100m)
@@ -225,6 +292,7 @@ public class TransactionServiceTests
     {
         // Arrange
         var request = fixture.Build<CreateTransactionRequest>()
+            .With(r => r.Broker, (string?)null)
             .With(r => r.Ticker, "   ")
             .With(r => r.SharesQuantity, 10m)
             .With(r => r.SharePrice, 100m)
@@ -243,6 +311,7 @@ public class TransactionServiceTests
     {
         // Arrange
         var request = fixture.Build<CreateTransactionRequest>()
+            .With(r => r.Broker, (string?)null)
             .With(r => r.SharesQuantity, 0m)
             .With(r => r.SharePrice, 100m)
             .Create();
@@ -260,6 +329,7 @@ public class TransactionServiceTests
     {
         // Arrange
         var request = fixture.Build<CreateTransactionRequest>()
+            .With(r => r.Broker, (string?)null)
             .With(r => r.SharesQuantity, -10m)
             .With(r => r.SharePrice, 100m)
             .Create();
@@ -277,6 +347,7 @@ public class TransactionServiceTests
     {
         // Arrange
         var request = fixture.Build<CreateTransactionRequest>()
+            .With(r => r.Broker, (string?)null)
             .With(r => r.SharesQuantity, 10m)
             .With(r => r.SharePrice, 0m)
             .Create();
@@ -294,6 +365,7 @@ public class TransactionServiceTests
     {
         // Arrange
         var request = fixture.Build<CreateTransactionRequest>()
+            .With(r => r.Broker, (string?)null)
             .With(r => r.SharesQuantity, 10m)
             .With(r => r.SharePrice, -100m)
             .Create();
@@ -311,6 +383,7 @@ public class TransactionServiceTests
     {
         // Arrange
         var request = fixture.Build<CreateTransactionRequest>()
+            .With(r => r.Broker, (string?)null)
             .With(r => r.SharesQuantity, 10m)
             .With(r => r.SharePrice, 100m)
             .Create();
@@ -340,6 +413,7 @@ public class TransactionServiceTests
     {
         // Arrange
         var request = fixture.Build<CreateTransactionRequest>()
+            .With(r => r.Broker, (string?)null)
             .With(r => r.SharesQuantity, 10m)
             .With(r => r.SharePrice, 100m)
             .With(r => r.Date, (DateOnly?)null)
@@ -377,6 +451,7 @@ public class TransactionServiceTests
     {
         // Arrange
         var requests = fixture.Build<CreateTransactionRequest>()
+            .With(r => r.Broker, (string?)null)
             .With(r => r.TransactionType, TransactionType.Buy)
             .With(r => r.SharesQuantity, 10m)
             .With(r => r.SharePrice, 100m)
@@ -441,6 +516,7 @@ public class TransactionServiceTests
     {
         // Arrange
         var request = fixture.Build<CreateTransactionRequest>()
+            .With(r => r.Broker, (string?)null)
             .With(r => r.Ticker, "AAPL")
             .With(r => r.TransactionType, TransactionType.Buy)
             .With(r => r.SharesQuantity, 10m)
@@ -708,6 +784,58 @@ public class TransactionServiceTests
     }
 
     [Fact]
+    public async Task Update_ShouldRevertAndApplyCashImpactOnTheTransactionsOwnBroker()
+    {
+        // Arrange
+        var userId = Guid.NewGuid();
+        var transactionId = Guid.NewGuid();
+        var security = fixture.Build<Security>()
+            .With(s => s.Ticker, "AAPL")
+            .Create();
+        var existingTransaction = fixture.Build<Transaction>()
+            .With(t => t.Id, transactionId)
+            .With(t => t.SecurityId, security.Id)
+            .With(t => t.Security, security)
+            .With(t => t.TransactionType, TransactionType.Buy)
+            .With(t => t.Date, new DateTime(2024, 1, 1, 10, 0, 0, DateTimeKind.Utc))
+            .With(t => t.SharesQuantity, 10m)
+            .With(t => t.SharePrice, 150m)
+            .With(t => t.Fees, 5m)
+            .With(t => t.Broker, "Revolut X")
+            .With(t => t.RealizedPnL, (decimal?)null)
+            .With(t => t.RealizedPnLPct, (decimal?)null)
+            .With(t => t.UserId, userId)
+            .Create();
+        var originalTotalAmount = existingTransaction.TotalAmount;
+
+        var updateRequest = fixture.Build<UpdateTransactionRequest>()
+            .With(r => r.Ticker, (string?)null)
+            .With(r => r.TransactionType, (TransactionType?)null)
+            .With(r => r.SharesQuantity, 20m)
+            .With(r => r.SharePrice, 160m)
+            .With(r => r.Fees, 10m)
+            .With(r => r.Date, (DateOnly?)null)
+            .Create();
+
+        autoMocker.GetMock<ITransactionRepository>()
+            .Setup(x => x.GetById(transactionId, userId))
+            .ReturnsAsync(existingTransaction);
+        autoMocker.GetMock<ITransactionRepository>()
+            .Setup(x => x.Update(It.IsAny<Transaction>()))
+            .ReturnsAsync((Transaction t) => t);
+
+        // Act
+        await sut.Update(userId, transactionId, updateRequest);
+
+        // Assert: both the revert of the old cash impact and the apply of the new one
+        // must use the transaction's own broker ("Revolut X"), not the Trade Republic default.
+        autoMocker.GetMock<ICashBalanceService>().Verify(x =>
+            x.RevertTransactionAsync(userId, TransactionType.Buy, originalTotalAmount, "Revolut X"), Times.Once);
+        autoMocker.GetMock<ICashBalanceService>().Verify(x =>
+            x.ProcessTransactionAsync(userId, TransactionType.Buy, It.IsAny<decimal>(), "Revolut X"), Times.Once);
+    }
+
+    [Fact]
     public async Task Update_WithTickerChange_ShouldUpdateSecurityId()
     {
         // Arrange
@@ -956,7 +1084,7 @@ public class TransactionServiceTests
 
         // Assert
         autoMocker.GetMock<ITransactionRepository>().Verify(x => x.Delete(transactionId, userId), Times.Once);
-        autoMocker.GetMock<ICashBalanceService>().Verify(x => x.RevertTransactionAsync(userId, transaction.TransactionType, transaction.TotalAmount, "Trade Republic"), Times.Once);
+        autoMocker.GetMock<ICashBalanceService>().Verify(x => x.RevertTransactionAsync(userId, transaction.TransactionType, transaction.TotalAmount, transaction.Broker), Times.Once);
     }
 
     [Fact]
@@ -983,6 +1111,7 @@ public class TransactionServiceTests
         // Arrange
         var userId = Guid.NewGuid();
         var request = fixture.Build<CreateTransactionRequest>()
+            .With(r => r.Broker, (string?)null)
             .With(r => r.Tax, 0m)
             .With(r => r.Ticker, "AAPL")
             .With(r => r.TransactionType, TransactionType.Sell)
@@ -1078,6 +1207,7 @@ public class TransactionServiceTests
         //   RealizedPnLPct (Profit %) = 695 / 2000 * 100 = 34.75%
         var userId = Guid.NewGuid();
         var request = fixture.Build<CreateTransactionRequest>()
+            .With(r => r.Broker, (string?)null)
             .With(r => r.Tax, 0m)
             .With(r => r.Ticker, "AAPL")
             .With(r => r.TransactionType, TransactionType.Sell)
@@ -1153,6 +1283,7 @@ public class TransactionServiceTests
         // Arrange
         var userId = Guid.NewGuid();
         var request = fixture.Build<CreateTransactionRequest>()
+            .With(r => r.Broker, (string?)null)
             .With(r => r.Ticker, "AAPL")
             .With(r => r.TransactionType, TransactionType.Sell)
             .With(r => r.SharesQuantity, 5m)
@@ -1192,6 +1323,7 @@ public class TransactionServiceTests
         // Arrange
         var userId = Guid.NewGuid();
         var request = fixture.Build<CreateTransactionRequest>()
+            .With(r => r.Broker, (string?)null)
             .With(r => r.Ticker, "AAPL")
             .With(r => r.TransactionType, TransactionType.Sell)
             .With(r => r.SharesQuantity, 10m)
@@ -1244,6 +1376,7 @@ public class TransactionServiceTests
         // Arrange
         var userId = Guid.NewGuid();
         var request = fixture.Build<CreateTransactionRequest>()
+            .With(r => r.Broker, (string?)null)
             .With(r => r.Ticker, "AAPL")
             .With(r => r.TransactionType, TransactionType.Buy)
             .Create();
@@ -1279,6 +1412,7 @@ public class TransactionServiceTests
         // Arrange
         var userId = Guid.NewGuid();
         var request = fixture.Build<CreateTransactionRequest>()
+            .With(r => r.Broker, (string?)null)
             .With(r => r.Ticker, "AAPL")
             .With(r => r.TransactionType, TransactionType.Sell)
             .With(r => r.SharesQuantity, 5m)
@@ -1365,6 +1499,7 @@ public class TransactionServiceTests
         // Arrange
         var userId = Guid.NewGuid();
         var request = fixture.Build<CreateTransactionRequest>()
+            .With(r => r.Broker, (string?)null)
             .With(r => r.Ticker, "AAPL")
             .With(r => r.TransactionType, TransactionType.Sell)
             .With(r => r.SharesQuantity, 2m)
@@ -1434,6 +1569,7 @@ public class TransactionServiceTests
         // Arrange
         var userId = Guid.NewGuid();
         var request = fixture.Build<CreateTransactionRequest>()
+            .With(r => r.Broker, (string?)null)
             .With(r => r.Ticker, "AAPL")
             .With(r => r.TransactionType, TransactionType.Sell)
             .With(r => r.SharesQuantity, 10m)
@@ -1503,6 +1639,7 @@ public class TransactionServiceTests
         // Arrange
         var userId = Guid.NewGuid();
         var buyRequest = fixture.Build<CreateTransactionRequest>()
+            .With(r => r.Broker, (string?)null)
             .With(r => r.Ticker, "AAPL")
             .With(r => r.TransactionType, TransactionType.Buy)
             .With(r => r.SharesQuantity, 10m)
@@ -1512,6 +1649,7 @@ public class TransactionServiceTests
             .With(r => r.Date, new DateOnly(2025, 1, 1))
             .Create();
         var sellRequest = fixture.Build<CreateTransactionRequest>()
+            .With(r => r.Broker, (string?)null)
             .With(r => r.Ticker, "AAPL")
             .With(r => r.TransactionType, TransactionType.Sell)
             .With(r => r.SharesQuantity, 5m)

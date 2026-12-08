@@ -27,7 +27,7 @@ public class CashBalanceService(ICashBalanceRepository repository) : ICashBalanc
         await UpdateBalanceInternalAsync(userId, newAmount, CashUpdateSource.Manual, broker);
     }
 
-    public async Task ProcessTransactionAsync(Guid userId, TransactionType type, decimal amount, string broker = SupportedBrokers.TradeRepublic)
+    public async Task ProcessTransactionAsync(Guid userId, TransactionType type, decimal amount, string broker)
     {
         var currentBalance = await GetBalanceAsync(userId, broker);
         var newBalance = type switch
@@ -44,7 +44,7 @@ public class CashBalanceService(ICashBalanceRepository repository) : ICashBalanc
         }
     }
 
-    public async Task RevertTransactionAsync(Guid userId, TransactionType type, decimal amount, string broker = SupportedBrokers.TradeRepublic)
+    public async Task RevertTransactionAsync(Guid userId, TransactionType type, decimal amount, string broker)
     {
         var currentBalance = await GetBalanceAsync(userId, broker);
         var newBalance = type switch

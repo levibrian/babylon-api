@@ -143,7 +143,7 @@ public class CashBalanceServiceTests
             .ReturnsAsync(new CashBalance { UserId = userId, Amount = initial });
 
         // Act
-        await sut.ProcessTransactionAsync(userId, type, amount);
+        await sut.ProcessTransactionAsync(userId, type, amount, "Trade Republic");
 
         // Assert
         autoMocker.GetMock<ICashBalanceRepository>().Verify(x => x.AddOrUpdateAsync(It.Is<CashBalance>(c =>
@@ -166,7 +166,7 @@ public class CashBalanceServiceTests
             .ReturnsAsync(new CashBalance { UserId = userId, Amount = initial });
 
         // Act
-        await sut.RevertTransactionAsync(userId, type, amount);
+        await sut.RevertTransactionAsync(userId, type, amount, "Trade Republic");
 
         // Assert
         autoMocker.GetMock<ICashBalanceRepository>().Verify(x => x.AddOrUpdateAsync(It.Is<CashBalance>(c =>

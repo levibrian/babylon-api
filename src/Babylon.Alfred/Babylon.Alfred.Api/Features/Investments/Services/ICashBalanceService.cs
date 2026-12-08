@@ -7,6 +7,6 @@ public interface ICashBalanceService
 {
     Task<decimal> GetBalanceAsync(Guid userId, string broker = SupportedBrokers.TradeRepublic);
     Task UpdateManualBalanceAsync(Guid userId, decimal newAmount, string broker = SupportedBrokers.TradeRepublic);
-    Task ProcessTransactionAsync(Guid userId, TransactionType type, decimal amount, string broker = SupportedBrokers.TradeRepublic);
-    Task RevertTransactionAsync(Guid userId, TransactionType type, decimal amount, string broker = SupportedBrokers.TradeRepublic);
+    Task ProcessTransactionAsync(Guid userId, TransactionType type, decimal amount, string broker);
+    Task RevertTransactionAsync(Guid userId, TransactionType type, decimal amount, string broker);
 }

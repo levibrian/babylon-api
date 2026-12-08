@@ -20,6 +20,7 @@ public static class TransactionValidator
         ValidateTicker(request.Ticker, logger);
         ValidateSharesQuantity(request.SharesQuantity, logger);
         ValidateSharePrice(request.SharePrice, request.TransactionType, logger);
+        ValidateBroker(request.Broker, logger);
     }
 
     /// <summary>
@@ -40,6 +41,15 @@ public static class TransactionValidator
         {
             // Validate SharePrice based on the effective transaction type
             ValidateSharePrice(request.SharePrice.Value, effectiveTransactionType, logger);
+        }
+    }
+
+    private static void ValidateBroker(string? broker, ILogger logger)
+    {
+        if (broker != null && !SupportedBrokers.IsValid(broker))
+        {
+            logger.LogValidationFailure("TransactionValidator", $"Unsupported broker: {broker}", new { Broker = broker });
+            throw new ArgumentException($"Unsupported broker: {broker}", nameof(broker));
         }
     }
 
