@@ -1,4 +1,5 @@
 using Babylon.Alfred.Api.Features.Investments.Services;
+using Babylon.Alfred.Api.Infrastructure.Fx;
 using Babylon.Alfred.Api.Infrastructure.YahooFinance.Services;
 using Babylon.Alfred.Api.Shared.Repositories;
 
@@ -31,5 +32,6 @@ public static class ServiceCollectionExtensions
 
         // External Services
         services.AddHttpClient<IYahooMarketDataService, YahooMarketDataService>();
+        services.AddHttpClient<IFxRateClient, FrankfurterFxClient>();
     }
 }

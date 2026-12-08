@@ -16,7 +16,12 @@ Dec 7, 2026 · @Brian
   - `ITransactionRepository.GetByImportFingerprintAsync` (nuevo) — único lookup que hacía falta para resolver `reverted` por id.
   - `ImportResult.Reverted` (nuevo `int`, default 0) — no afecta a TR.
   - 24 tests nuevos (parser puro + service + tool), 489/491 total (2 skips preexistentes).
-- **Fase C — Portfolio.** `get_portfolio` con desglose por broker, `get_transactions` con `broker`/`externalId`, `get_rebalancing` sin cambios de lógica (usa la base nueva).
+- **Fase C — Portfolio. [Hecho 2026-12-08]** `get_portfolio` con desglose por broker, `get_transactions` con `broker`/`externalId`, `get_rebalancing` sin cambios de lógica (usa la base nueva).
+  - **Cash multi-broker:** `PortfolioService.GetPortfolio` suma `GetBalanceAsync` sobre `SupportedBrokers.All` (hoy TR+Revolut X); `CashAmount` es la suma, `CashByBroker` (nuevo) el desglose.
+  - **Broker breakdown por posición:** cada `PortfolioPositionDto.Brokers` (`[{broker, shares, invested, marketValue}]`) corre FIFO por separado por broker dentro de cada security — no combinado — porque una venta en Revolut X nunca puede consumir un lote comprado en Trade Republic (son cuentas físicamente distintas). Hoy es un no-op real (Brian no tiene ventas en Revolut X todavía) pero evita un bug silencioso el día que las haya. Wallets no entran en `Brokers` (siguen en `WalletsMarketValue`, sin costo base, como antes).
+  - **HYPE en EUR:** `Security.QuoteCurrency` (nullable, migración `AddQuoteCurrencyToSecurity`, sin backfill — null implica EUR) + `FrankfurterFxClient` (`api.frankfurter.app`, sin key, devuelve `null` en cualquier fallo en vez de tirar, para no romper todo `get_portfolio` por un outage de FX). `SecurityService.CreateOrGetByTickerAsync` setea `QuoteCurrency` automáticamente desde la moneda que da Yahoo cuando no es EUR — mecanismo genérico, no un `if` para HYPE. `PortfolioService` resuelve un rate por moneda distinta (hoy solo USD) antes del loop de posiciones, y si el rate no está disponible trata el precio como sin dato (0), no como si el número en USD fuera EUR.
+  - **`get_transactions`:** `TransactionDto.Broker` (siempre) + `ExternalId` (solo si `ImportSource == "RevolutX"`, igual al id de Revolut X usado como `ImportFingerprint`). `TransferIn`/`TransferOut` siguen sin existir — no hay `send`/`receive` real todavía (ver Fase B).
+  - 23 tests nuevos, 499/501 total (2 skips preexistentes). Migración `AddQuoteCurrencyToSecurity` aplicada a `babylon_dev`.
 
 ## Decisiones de diseño (grilling 2026-12-08)
 

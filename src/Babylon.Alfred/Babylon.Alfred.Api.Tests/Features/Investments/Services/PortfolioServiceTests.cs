@@ -2,6 +2,7 @@ using AutoFixture;
 using Babylon.Alfred.Api.Features.Investments.Models.Requests;
 using Babylon.Alfred.Api.Features.Investments.Services;
 using Babylon.Alfred.Api.Infrastructure.CryptoPrices;
+using Babylon.Alfred.Api.Infrastructure.Fx;
 using Babylon.Alfred.Api.Infrastructure.Wallets;
 using Babylon.Alfred.Api.Shared.Data.Models;
 using Babylon.Alfred.Api.Shared.Repositories;
@@ -94,11 +95,13 @@ public class PortfolioServiceTests
         // Arrange
         var userId = Guid.NewGuid();
         var company = fixture.Build<Security>()
+            .With(s => s.QuoteCurrency, (string?)null)
             .With(c => c.Ticker, "AAPL")
             .With(c => c.SecurityName, "Apple Inc.")
             .With(c => c.Id, Guid.NewGuid())
             .Create();
         var transaction = fixture.Build<Transaction>()
+            .With(t => t.Broker, "Trade Republic")
             .With(t => t.SecurityId, company.Id)
             .With(t => t.TransactionType, TransactionType.Buy)
             .With(t => t.SharesQuantity, 10m)
@@ -141,16 +144,105 @@ public class PortfolioServiceTests
     }
 
     [Fact]
+    public async Task GetPortfolio_WithNonEurQuoteCurrency_ConvertsMarketValueToEur()
+    {
+        // Arrange
+        var userId = Guid.NewGuid();
+        var hype = fixture.Build<Security>()
+            .With(s => s.QuoteCurrency, (string?)null)
+            .With(s => s.Ticker, "HYPE32196-USD")
+            .With(s => s.QuoteCurrency, "USD")
+            .With(s => s.Id, Guid.NewGuid())
+            .Create();
+        var buy = fixture.Build<Transaction>()
+            .With(t => t.Broker, "Revolut X")
+            .With(t => t.SecurityId, hype.Id)
+            .With(t => t.TransactionType, TransactionType.Buy)
+            .With(t => t.SharesQuantity, 10m)
+            .With(t => t.SharePrice, 48m)
+            .With(t => t.Fees, 0m)
+            .With(t => t.UserId, userId)
+            .Create();
+
+        autoMocker.GetMock<ITransactionRepository>().Setup(x => x.GetOpenPositionsByUser(userId)).ReturnsAsync(new List<Transaction> { buy });
+        autoMocker.GetMock<ITransactionRepository>().Setup(x => x.GetAllByUser(userId)).ReturnsAsync(new List<Transaction> { buy });
+        autoMocker.GetMock<ISecurityRepository>().Setup(x => x.GetByIdsAsync(It.IsAny<IEnumerable<Guid>>())).ReturnsAsync(new List<Security> { hype });
+        autoMocker.GetMock<IMarketPriceService>()
+            .Setup(x => x.GetCurrentPricesAsync(It.IsAny<IEnumerable<string>>()))
+            .ReturnsAsync(new Dictionary<string, decimal> { ["HYPE32196-USD"] = 50m }); // USD price from Yahoo
+        autoMocker.GetMock<IFxRateClient>()
+            .Setup(x => x.GetRateAsync("USD", "EUR"))
+            .ReturnsAsync(0.9m);
+
+        // Act
+        var result = await sut.GetPortfolio(userId);
+
+        // Assert
+        var position = result.Positions.Should().ContainSingle().Subject;
+        position.CurrentMarketValue.Should().Be(10m * 50m * 0.9m);
+    }
+
+    [Fact]
+    public async Task GetPortfolio_WithTransactionsFromTwoBrokers_ShouldBreakDownByBroker()
+    {
+        // Arrange
+        var userId = Guid.NewGuid();
+        var company = fixture.Build<Security>()
+            .With(s => s.QuoteCurrency, (string?)null)
+            .With(c => c.Ticker, "BTC-EUR")
+            .With(c => c.SecurityName, "Bitcoin")
+            .With(c => c.Id, Guid.NewGuid())
+            .Create();
+        var trBuy = fixture.Build<Transaction>()
+            .With(t => t.Broker, "Trade Republic")
+            .With(t => t.SecurityId, company.Id)
+            .With(t => t.TransactionType, TransactionType.Buy)
+            .With(t => t.SharesQuantity, 1m)
+            .With(t => t.SharePrice, 40000m)
+            .With(t => t.Fees, 0m)
+            .With(t => t.UserId, userId)
+            .Create();
+        var revolutXBuy = fixture.Build<Transaction>()
+            .With(t => t.Broker, "Revolut X")
+            .With(t => t.SecurityId, company.Id)
+            .With(t => t.TransactionType, TransactionType.Buy)
+            .With(t => t.SharesQuantity, 0.5m)
+            .With(t => t.SharePrice, 42000m)
+            .With(t => t.Fees, 0m)
+            .With(t => t.UserId, userId)
+            .Create();
+        var transactions = new List<Transaction> { trBuy, revolutXBuy };
+
+        autoMocker.GetMock<ITransactionRepository>().Setup(x => x.GetOpenPositionsByUser(userId)).ReturnsAsync(transactions);
+        autoMocker.GetMock<ITransactionRepository>().Setup(x => x.GetAllByUser(userId)).ReturnsAsync(transactions);
+        autoMocker.GetMock<ISecurityRepository>().Setup(x => x.GetByIdsAsync(It.IsAny<IEnumerable<Guid>>())).ReturnsAsync(new List<Security> { company });
+
+        // Act
+        var result = await sut.GetPortfolio(userId);
+
+        // Assert
+        var position = result.Positions.Should().ContainSingle().Subject;
+        position.TotalShares.Should().Be(1.5m);
+        position.Brokers.Should().BeEquivalentTo(new[]
+        {
+            new { Broker = "Trade Republic", Shares = 1m, Invested = 40000m },
+            new { Broker = "Revolut X", Shares = 0.5m, Invested = 21000m }
+        }, opts => opts.ExcludingMissingMembers());
+    }
+
+    [Fact]
     public async Task GetPortfolio_WithMultipleTransactionsSameTicker_ShouldGroupByTicker()
     {
         // Arrange
         var userId = Guid.NewGuid();
         var company = fixture.Build<Security>()
+            .With(s => s.QuoteCurrency, (string?)null)
             .With(c => c.Ticker, "AAPL")
             .With(c => c.SecurityName, "Apple Inc.")
             .With(c => c.Id, Guid.NewGuid())
             .Create();
         var transaction1 = fixture.Build<Transaction>()
+            .With(t => t.Broker, "Trade Republic")
             .With(t => t.SecurityId, company.Id)
             .With(t => t.TransactionType, TransactionType.Buy)
             .With(t => t.SharesQuantity, 10m)
@@ -161,6 +253,7 @@ public class PortfolioServiceTests
             .With(t => t.UserId, userId)
             .Create();
         var transaction2 = fixture.Build<Transaction>()
+            .With(t => t.Broker, "Trade Republic")
             .With(t => t.SecurityId, company.Id)
             .With(t => t.TransactionType, TransactionType.Buy)
             .With(t => t.SharesQuantity, 5m)
@@ -208,16 +301,19 @@ public class PortfolioServiceTests
         // Arrange
         var userId = Guid.NewGuid();
         var securityApple = fixture.Build<Security>()
+            .With(s => s.QuoteCurrency, (string?)null)
             .With(c => c.Ticker, "AAPL")
             .With(c => c.SecurityName, "Apple Inc.")
             .With(c => c.Id, Guid.NewGuid())
             .Create();
         var securityGoogle = fixture.Build<Security>()
+            .With(s => s.QuoteCurrency, (string?)null)
             .With(c => c.Ticker, "GOOGL")
             .With(c => c.SecurityName, "Alphabet Inc.")
             .With(c => c.Id, Guid.NewGuid())
             .Create();
         var transactionApple = fixture.Build<Transaction>()
+            .With(t => t.Broker, "Trade Republic")
             .With(t => t.SecurityId, securityApple.Id)
             .With(t => t.TransactionType, TransactionType.Buy)
             .With(t => t.SharesQuantity, 10m)
@@ -227,6 +323,7 @@ public class PortfolioServiceTests
             .With(t => t.UserId, userId)
             .Create();
         var transactionGoogle = fixture.Build<Transaction>()
+            .With(t => t.Broker, "Trade Republic")
             .With(t => t.SecurityId, securityGoogle.Id)
             .With(t => t.TransactionType, TransactionType.Buy)
             .With(t => t.SharesQuantity, 5m)
@@ -278,6 +375,7 @@ public class PortfolioServiceTests
         var userId = Guid.NewGuid();
         var securityId = Guid.NewGuid();
         var transaction = fixture.Build<Transaction>()
+            .With(t => t.Broker, "Trade Republic")
             .With(t => t.SecurityId, securityId)
             .With(t => t.TransactionType, TransactionType.Buy)
             .With(t => t.SharesQuantity, 10m)
@@ -312,9 +410,12 @@ public class PortfolioServiceTests
     {
         // Arrange
         var userId = Guid.NewGuid();
-        var securityApple = fixture.Build<Security>().With(c => c.Ticker, "AAPL").With(c => c.Id, Guid.NewGuid()).Create();
-        var securityGoogle = fixture.Build<Security>().With(c => c.Ticker, "GOOGL").With(c => c.Id, Guid.NewGuid()).Create();
+        var securityApple = fixture.Build<Security>()
+            .With(s => s.QuoteCurrency, (string?)null).With(c => c.Ticker, "AAPL").With(c => c.Id, Guid.NewGuid()).Create();
+        var securityGoogle = fixture.Build<Security>()
+            .With(s => s.QuoteCurrency, (string?)null).With(c => c.Ticker, "GOOGL").With(c => c.Id, Guid.NewGuid()).Create();
         var transaction1 = fixture.Build<Transaction>()
+            .With(t => t.Broker, "Trade Republic")
             .With(t => t.SecurityId, securityApple.Id)
             .With(t => t.TransactionType, TransactionType.Buy)
             .With(t => t.SharesQuantity, 10m)
@@ -324,6 +425,7 @@ public class PortfolioServiceTests
             .With(t => t.UserId, userId)
             .Create();
         var transaction2 = fixture.Build<Transaction>()
+            .With(t => t.Broker, "Trade Republic")
             .With(t => t.SecurityId, securityGoogle.Id)
             .With(t => t.TransactionType, TransactionType.Buy)
             .With(t => t.SharesQuantity, 5m)
@@ -373,10 +475,12 @@ public class PortfolioServiceTests
         // TotalInvested must drop to 80 (current remaining cost basis), NOT stay at 100
         // (historical gross buys) and NOT be affected by the sell price/proceeds.
         var userId = Guid.NewGuid();
-        var security = fixture.Build<Security>().With(c => c.Ticker, "AAPL").With(c => c.Id, Guid.NewGuid()).Create();
+        var security = fixture.Build<Security>()
+            .With(s => s.QuoteCurrency, (string?)null).With(c => c.Ticker, "AAPL").With(c => c.Id, Guid.NewGuid()).Create();
         var baseDate = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
         var buyTransaction = fixture.Build<Transaction>()
+            .With(t => t.Broker, "Trade Republic")
             .With(t => t.SecurityId, security.Id)
             .With(t => t.TransactionType, TransactionType.Buy)
             .With(t => t.Date, baseDate)
@@ -388,6 +492,7 @@ public class PortfolioServiceTests
             .With(t => t.UserId, userId)
             .Create();
         var sellTransaction = fixture.Build<Transaction>()
+            .With(t => t.Broker, "Trade Republic")
             .With(t => t.SecurityId, security.Id)
             .With(t => t.TransactionType, TransactionType.Sell)
             .With(t => t.Date, baseDate.AddDays(1))
@@ -436,10 +541,12 @@ public class PortfolioServiceTests
         //   costBasisConsumed = 200
         // Remaining: 5 shares from Lot B, cost 100
         var userId = Guid.NewGuid();
-        var security = fixture.Build<Security>().With(c => c.Ticker, "AAPL").With(c => c.Id, Guid.NewGuid()).Create();
+        var security = fixture.Build<Security>()
+            .With(s => s.QuoteCurrency, (string?)null).With(c => c.Ticker, "AAPL").With(c => c.Id, Guid.NewGuid()).Create();
         var baseDate = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
         var buyA = fixture.Build<Transaction>()
+            .With(t => t.Broker, "Trade Republic")
             .With(t => t.SecurityId, security.Id)
             .With(t => t.TransactionType, TransactionType.Buy)
             .With(t => t.Date, baseDate)
@@ -451,6 +558,7 @@ public class PortfolioServiceTests
             .With(t => t.UserId, userId)
             .Create();
         var buyB = fixture.Build<Transaction>()
+            .With(t => t.Broker, "Trade Republic")
             .With(t => t.SecurityId, security.Id)
             .With(t => t.TransactionType, TransactionType.Buy)
             .With(t => t.Date, baseDate.AddDays(1))
@@ -462,6 +570,7 @@ public class PortfolioServiceTests
             .With(t => t.UserId, userId)
             .Create();
         var sellTransaction = fixture.Build<Transaction>()
+            .With(t => t.Broker, "Trade Republic")
             .With(t => t.SecurityId, security.Id)
             .With(t => t.TransactionType, TransactionType.Sell)
             .With(t => t.Date, baseDate.AddDays(2))
@@ -518,14 +627,38 @@ public class PortfolioServiceTests
     }
 
     [Fact]
+    public async Task GetPortfolio_ShouldSumCashAcrossAllBrokersAndExposeBreakdown()
+    {
+        // Arrange
+        var userId = Guid.NewGuid();
+
+        autoMocker.GetMock<ITransactionRepository>().Setup(x => x.GetOpenPositionsByUser(userId)).ReturnsAsync(new List<Transaction>());
+        autoMocker.GetMock<ICashBalanceService>().Setup(x => x.GetBalanceAsync(userId, "Trade Republic")).ReturnsAsync(5000m);
+        autoMocker.GetMock<ICashBalanceService>().Setup(x => x.GetBalanceAsync(userId, "Revolut X")).ReturnsAsync(300m);
+
+        // Act
+        var result = await sut.GetPortfolio(userId);
+
+        // Assert
+        result.CashAmount.Should().Be(5300m);
+        result.CashByBroker.Should().BeEquivalentTo(new[]
+        {
+            new { Broker = "Trade Republic", Amount = 5000m },
+            new { Broker = "Revolut X", Amount = 300m }
+        });
+    }
+
+    [Fact]
     public async Task GetPortfolio_CashNotShouldAffectAllocationPercentagesOfOtherPositions()
     {
         // Arrange
         var userId = Guid.NewGuid();
         var cashAmount = 1000m;
 
-        var security = fixture.Build<Security>().With(s => s.Ticker, "AAPL").With(s => s.Id, Guid.NewGuid()).Create();
+        var security = fixture.Build<Security>()
+            .With(s => s.QuoteCurrency, (string?)null).With(s => s.Ticker, "AAPL").With(s => s.Id, Guid.NewGuid()).Create();
         var transaction = fixture.Build<Transaction>()
+            .With(t => t.Broker, "Trade Republic")
             .With(t => t.SecurityId, security.Id)
             .With(t => t.TransactionType, TransactionType.Buy)
             .With(t => t.SharesQuantity, 10m)
@@ -566,7 +699,8 @@ public class PortfolioServiceTests
         // VOO must still appear as a position with a positive RebalancingAmount (buy).
         var userId = Guid.NewGuid();
         var cashAmount = 1000m;
-        var voo = fixture.Build<Security>().With(s => s.Ticker, "VOO").With(s => s.Id, Guid.NewGuid()).Create();
+        var voo = fixture.Build<Security>()
+            .With(s => s.QuoteCurrency, (string?)null).With(s => s.Ticker, "VOO").With(s => s.Id, Guid.NewGuid()).Create();
 
         autoMocker.GetMock<ITransactionRepository>().Setup(x => x.GetOpenPositionsByUser(userId)).ReturnsAsync(new List<Transaction>());
         autoMocker.GetMock<ITransactionRepository>().Setup(x => x.GetAllByUser(userId)).ReturnsAsync(new List<Transaction>());
@@ -593,7 +727,8 @@ public class PortfolioServiceTests
     {
         // Arrange — 1 BTC in a wallet, no broker transactions, BTC-EUR targeted at 50%.
         var userId = Guid.NewGuid();
-        var btcEur = fixture.Build<Security>().With(s => s.Ticker, "BTC-EUR").With(s => s.Id, Guid.NewGuid()).Create();
+        var btcEur = fixture.Build<Security>()
+            .With(s => s.QuoteCurrency, (string?)null).With(s => s.Ticker, "BTC-EUR").With(s => s.Id, Guid.NewGuid()).Create();
 
         autoMocker.GetMock<ITransactionRepository>().Setup(x => x.GetOpenPositionsByUser(userId)).ReturnsAsync(new List<Transaction>());
         autoMocker.GetMock<ITransactionRepository>().Setup(x => x.GetAllByUser(userId)).ReturnsAsync(new List<Transaction>());
@@ -627,9 +762,12 @@ public class PortfolioServiceTests
     {
         // Arrange — AAPL bought via broker (market value 1000), BTC in a wallet (market value 1000), no target on either.
         var userId = Guid.NewGuid();
-        var aapl = fixture.Build<Security>().With(s => s.Ticker, "AAPL").With(s => s.Id, Guid.NewGuid()).Create();
-        var btcEur = fixture.Build<Security>().With(s => s.Ticker, "BTC-EUR").With(s => s.Id, Guid.NewGuid()).Create();
+        var aapl = fixture.Build<Security>()
+            .With(s => s.QuoteCurrency, (string?)null).With(s => s.Ticker, "AAPL").With(s => s.Id, Guid.NewGuid()).Create();
+        var btcEur = fixture.Build<Security>()
+            .With(s => s.QuoteCurrency, (string?)null).With(s => s.Ticker, "BTC-EUR").With(s => s.Id, Guid.NewGuid()).Create();
         var transaction = fixture.Build<Transaction>()
+            .With(t => t.Broker, "Trade Republic")
             .With(t => t.SecurityId, aapl.Id)
             .With(t => t.TransactionType, TransactionType.Buy)
             .With(t => t.SharesQuantity, 10m)
@@ -671,8 +809,10 @@ public class PortfolioServiceTests
     {
         // Arrange
         var userId = Guid.NewGuid();
-        var aapl = fixture.Build<Security>().With(s => s.Ticker, "AAPL").With(s => s.Id, Guid.NewGuid()).Create();
+        var aapl = fixture.Build<Security>()
+            .With(s => s.QuoteCurrency, (string?)null).With(s => s.Ticker, "AAPL").With(s => s.Id, Guid.NewGuid()).Create();
         var transaction = fixture.Build<Transaction>()
+            .With(t => t.Broker, "Trade Republic")
             .With(t => t.SecurityId, aapl.Id)
             .With(t => t.TransactionType, TransactionType.Buy)
             .With(t => t.SharesQuantity, 10m)
@@ -707,9 +847,12 @@ public class PortfolioServiceTests
     {
         // Arrange — AAPL bought at 1000, now worth 1500 (broker P&L = 500). A wallet adds 2000 of BTC-EUR on top.
         var userId = Guid.NewGuid();
-        var aapl = fixture.Build<Security>().With(s => s.Ticker, "AAPL").With(s => s.Id, Guid.NewGuid()).Create();
-        var btcEur = fixture.Build<Security>().With(s => s.Ticker, "BTC-EUR").With(s => s.Id, Guid.NewGuid()).Create();
+        var aapl = fixture.Build<Security>()
+            .With(s => s.QuoteCurrency, (string?)null).With(s => s.Ticker, "AAPL").With(s => s.Id, Guid.NewGuid()).Create();
+        var btcEur = fixture.Build<Security>()
+            .With(s => s.QuoteCurrency, (string?)null).With(s => s.Ticker, "BTC-EUR").With(s => s.Id, Guid.NewGuid()).Create();
         var transaction = fixture.Build<Transaction>()
+            .With(t => t.Broker, "Trade Republic")
             .With(t => t.SecurityId, aapl.Id)
             .With(t => t.TransactionType, TransactionType.Buy)
             .With(t => t.SharesQuantity, 10m)
@@ -746,7 +889,8 @@ public class PortfolioServiceTests
     {
         // Arrange — two separate BTC wallets (e.g. MetaMask + a hardware wallet), same ticker.
         var userId = Guid.NewGuid();
-        var btcEur = fixture.Build<Security>().With(s => s.Ticker, "BTC-EUR").With(s => s.Id, Guid.NewGuid()).Create();
+        var btcEur = fixture.Build<Security>()
+            .With(s => s.QuoteCurrency, (string?)null).With(s => s.Ticker, "BTC-EUR").With(s => s.Id, Guid.NewGuid()).Create();
 
         autoMocker.GetMock<ITransactionRepository>().Setup(x => x.GetOpenPositionsByUser(userId)).ReturnsAsync(new List<Transaction>());
         autoMocker.GetMock<ITransactionRepository>().Setup(x => x.GetAllByUser(userId)).ReturnsAsync(new List<Transaction>());
@@ -780,7 +924,8 @@ public class PortfolioServiceTests
     {
         // Arrange — BTC wallet fails, ETH wallet (different coin) succeeds; both must be attempted.
         var userId = Guid.NewGuid();
-        var ethEur = fixture.Build<Security>().With(s => s.Ticker, "ETH-EUR").With(s => s.Id, Guid.NewGuid()).Create();
+        var ethEur = fixture.Build<Security>()
+            .With(s => s.QuoteCurrency, (string?)null).With(s => s.Ticker, "ETH-EUR").With(s => s.Id, Guid.NewGuid()).Create();
 
         autoMocker.GetMock<ITransactionRepository>().Setup(x => x.GetOpenPositionsByUser(userId)).ReturnsAsync(new List<Transaction>());
         autoMocker.GetMock<ITransactionRepository>().Setup(x => x.GetAllByUser(userId)).ReturnsAsync(new List<Transaction>());

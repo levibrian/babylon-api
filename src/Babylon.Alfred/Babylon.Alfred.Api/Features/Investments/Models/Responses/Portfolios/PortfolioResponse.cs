@@ -3,7 +3,16 @@ namespace Babylon.Alfred.Api.Features.Investments.Models.Responses.Portfolios;
 public class PortfolioResponse
 {
     public List<PortfolioPositionDto> Positions { get; set; } = [];
+
+    /// <summary>
+    /// Sum of CashByBroker across every broker.
+    /// </summary>
     public decimal CashAmount { get; set; }
+
+    /// <summary>
+    /// Cash balance per broker (Trade Republic, Revolut X, ...). CashAmount is their sum.
+    /// </summary>
+    public List<CashByBrokerDto> CashByBroker { get; set; } = [];
 
     /// <summary>
     /// Total cost basis (sum of all purchases).

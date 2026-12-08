@@ -327,6 +327,10 @@ namespace Babylon.Alfred.Api.Shared.Data.Migrations
                     b.Property<decimal?>("MarketCap")
                         .HasColumnType("decimal(20,2)");
 
+                    b.Property<string>("QuoteCurrency")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
                     b.Property<string>("Sector")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");

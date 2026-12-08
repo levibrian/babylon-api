@@ -9,6 +9,13 @@ public class Security
     public SecurityType SecurityType { get; set; } = SecurityType.Stock;
     public string? Currency { get; set; }
     public string? Exchange { get; set; }
+
+    /// <summary>
+    /// Currency the live market PRICE comes in from the price provider (not the transaction currency).
+    /// Null means EUR (implicit). Set when a security's price provider quotes it outside EUR
+    /// (e.g. HYPE, priced in USD on Yahoo) so PortfolioService can convert it to EUR.
+    /// </summary>
+    public string? QuoteCurrency { get; set; }
     
     // Fundamental metadata for analytics
     public string? Sector { get; set; }         // e.g., "Technology", "Healthcare"

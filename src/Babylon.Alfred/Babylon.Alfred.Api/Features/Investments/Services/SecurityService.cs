@@ -69,6 +69,7 @@ public class SecurityService(
                 : (!string.IsNullOrWhiteSpace(result.ShortName) ? result.ShortName : ticker),
             SecurityType = QuoteTypeMapper.ToSecurityType(result.QuoteType),
             Currency = result.Currency,
+            QuoteCurrency = !string.IsNullOrWhiteSpace(result.Currency) && result.Currency != "EUR" ? result.Currency : null,
             Exchange = result.Exchange,
             Sector = result.Sector,
             Industry = result.Industry,

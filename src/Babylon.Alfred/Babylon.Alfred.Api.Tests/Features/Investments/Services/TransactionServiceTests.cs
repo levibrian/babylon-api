@@ -735,6 +735,54 @@ public class TransactionServiceTests
         dto.Fees.Should().Be(7.5m);
         dto.TransactionType.Should().Be(TransactionType.Buy);
         dto.TotalAmount.Should().Be(5257.5m); // (15 * 350) + 7.5
+        dto.Broker.Should().Be(transaction.Broker);
+    }
+
+    [Fact]
+    public async Task GetAllByUser_WithRevolutXImport_ShouldExposeExternalId()
+    {
+        // Arrange
+        var userId = Guid.NewGuid();
+        var transaction = fixture.Build<Transaction>()
+            .With(t => t.UserId, userId)
+            .With(t => t.Broker, "Revolut X")
+            .With(t => t.ImportSource, "RevolutX")
+            .With(t => t.ImportFingerprint, "6b168904-68d2-aef9-9c25-9a7156649ce8")
+            .Create();
+
+        autoMocker.GetMock<ITransactionRepository>()
+            .Setup(x => x.GetAllByUser(userId))
+            .ReturnsAsync(new List<Transaction> { transaction });
+
+        // Act
+        var result = (await sut.GetAllByUser(userId)).ToList();
+
+        // Assert
+        result[0].Broker.Should().Be("Revolut X");
+        result[0].ExternalId.Should().Be("6b168904-68d2-aef9-9c25-9a7156649ce8");
+    }
+
+    [Fact]
+    public async Task GetAllByUser_WithTradeRepublicImport_ShouldNotExposeExternalId()
+    {
+        // Arrange
+        var userId = Guid.NewGuid();
+        var transaction = fixture.Build<Transaction>()
+            .With(t => t.UserId, userId)
+            .With(t => t.Broker, "Trade Republic")
+            .With(t => t.ImportSource, "TradeRepublic")
+            .With(t => t.ImportFingerprint, "some-tr-fingerprint")
+            .Create();
+
+        autoMocker.GetMock<ITransactionRepository>()
+            .Setup(x => x.GetAllByUser(userId))
+            .ReturnsAsync(new List<Transaction> { transaction });
+
+        // Act
+        var result = (await sut.GetAllByUser(userId)).ToList();
+
+        // Assert
+        result[0].ExternalId.Should().BeNull();
     }
 
     [Fact]

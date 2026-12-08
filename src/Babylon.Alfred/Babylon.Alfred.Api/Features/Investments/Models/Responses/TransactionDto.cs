@@ -16,6 +16,10 @@ public class TransactionDto
     public TransactionType TransactionType { get; set; }
     public decimal? RealizedPnL { get; set; }
     public decimal? RealizedPnLPct { get; set; }
+    public string Broker { get; set; } = string.Empty;
+
+    /// <summary>Import id from the source broker's connector (e.g. Revolut X's transaction id). Null for Trade Republic.</summary>
+    public string? ExternalId { get; set; }
 
     public decimal TotalAmount
     {

@@ -1,6 +1,7 @@
 using Babylon.Alfred.Api.Features.Investments.Models.Responses.Portfolios;
 using Babylon.Alfred.Api.Features.Investments.Shared;
 using Babylon.Alfred.Api.Infrastructure.CryptoPrices;
+using Babylon.Alfred.Api.Infrastructure.Fx;
 using Babylon.Alfred.Api.Infrastructure.Wallets;
 using Babylon.Alfred.Api.Shared.Data.Models;
 using Babylon.Alfred.Api.Shared.Repositories;
@@ -15,7 +16,8 @@ public class PortfolioService(
     IAllocationStrategyRepository allocationStrategyRepository,
     IExternalWalletRepository externalWalletRepository,
     ICryptoPriceClient cryptoPriceClient,
-    IEnumerable<IChainBalanceClient> chainBalanceClients) : IPortfolioService
+    IEnumerable<IChainBalanceClient> chainBalanceClients,
+    IFxRateClient fxRateClient) : IPortfolioService
 {
     // Mirrors ExternalWalletService's chain->ticker map. Kept separate (not a shared dependency)
     // because Features must not depend on each other — only Shared/Infrastructure primitives are shared here.
@@ -38,7 +40,13 @@ public class PortfolioService(
     public async Task<PortfolioResponse> GetPortfolio(Guid userId)
     {
         var effectiveUserId = userId; // No fallback
-        var cashAmount = await cashBalanceService.GetBalanceAsync(effectiveUserId);
+        var cashByBroker = new List<CashByBrokerDto>();
+        foreach (var broker in SupportedBrokers.All)
+        {
+            var amount = await cashBalanceService.GetBalanceAsync(effectiveUserId, broker);
+            cashByBroker.Add(new CashByBrokerDto { Broker = broker, Amount = amount });
+        }
+        var cashAmount = cashByBroker.Sum(c => c.Amount);
 
         // Get Buy transactions to determine which securities have open positions
         var buyTransactions = (await transactionRepository.GetOpenPositionsByUser(effectiveUserId)).ToList();
@@ -107,6 +115,7 @@ public class PortfolioService(
         {
             Positions = positions,
             CashAmount = cashAmount,
+            CashByBroker = cashByBroker,
             TotalInvested = totalInvested,
             TotalMarketValue = totalValue > 0 ? totalValue : null,
             TotalUnrealizedPnL = totalUnrealizedPnL,
@@ -194,18 +203,58 @@ public class PortfolioService(
         var tickers = securities.Select(s => s.Ticker).ToList();
         var marketPrices = await marketPriceService.GetCurrentPricesAsync(tickers);
 
+        // Securities whose price provider doesn't quote them in EUR (e.g. HYPE, priced in USD on
+        // Yahoo) need their price converted. One FX lookup per distinct quote currency involved.
+        var fxRatesToEur = new Dictionary<string, decimal>();
+        var quoteCurrencies = securities
+            .Where(s => !string.IsNullOrEmpty(s.QuoteCurrency) && s.QuoteCurrency != "EUR")
+            .Select(s => s.QuoteCurrency!)
+            .Distinct();
+        foreach (var quoteCurrency in quoteCurrencies)
+        {
+            var rate = await fxRateClient.GetRateAsync(quoteCurrency, "EUR");
+            if (rate.HasValue)
+            {
+                fxRatesToEur[quoteCurrency] = rate.Value;
+            }
+        }
+
         // First pass: calculate metrics and market value for each position
         var positionData = transactionsBySecurityId.Select(group =>
         {
             var security = securitiesLookup.GetValueOrDefault(group.Key);
             var ticker = security?.Ticker ?? string.Empty;
-            var positionTransactions = MapToTransactionDtos(group.Value);
-            var fifoResult = PortfolioCalculator.Calculate(positionTransactions);
-            var averageSharePrice = fifoResult.AverageSharePrice;
-            var costBasis = fifoResult.CostBasis;
-            var totalInvested = costBasis;
-            var currentPrice = marketPrices.GetValueOrDefault(ticker, 0);
-            var brokerMarketValue = fifoResult.TotalShares * currentPrice;
+            var rawPrice = marketPrices.GetValueOrDefault(ticker, 0);
+            var currentPrice = rawPrice;
+            if (!string.IsNullOrEmpty(security?.QuoteCurrency) && security.QuoteCurrency != "EUR")
+            {
+                // Rate unavailable (FX outage) -> treat as no price data, same as an unknown ticker,
+                // rather than silently showing a USD number as if it were EUR.
+                currentPrice = fxRatesToEur.TryGetValue(security.QuoteCurrency, out var rate) ? rawPrice * rate : 0m;
+            }
+
+            // Each broker's shares are a physically separate holding — a Revolut X sell can
+            // never consume a Trade Republic lot — so FIFO runs per broker, not on the combined list.
+            var brokerBreakdown = group.Value
+                .GroupBy(t => t.Broker)
+                .Select(brokerGroup =>
+                {
+                    var fifo = PortfolioCalculator.Calculate(MapToTransactionDtos(brokerGroup.ToList()));
+                    return new PositionBrokerBreakdownDto
+                    {
+                        Broker = brokerGroup.Key,
+                        Shares = fifo.TotalShares,
+                        Invested = fifo.CostBasis,
+                        MarketValue = fifo.TotalShares * currentPrice
+                    };
+                })
+                .Where(b => b.Shares > 0)
+                .ToList();
+
+            var brokerShares = brokerBreakdown.Sum(b => b.Shares);
+            var totalInvested = brokerBreakdown.Sum(b => b.Invested);
+            var brokerMarketValue = brokerBreakdown.Sum(b => b.MarketValue);
+            var averageSharePrice = brokerShares > 0 ? totalInvested / brokerShares : 0m;
 
             var walletShares = walletAggregation.SharesBySecurityId.GetValueOrDefault(group.Key, 0m);
             var walletMarketValue = walletAggregation.MarketValueBySecurityId.GetValueOrDefault(group.Key, 0m);
@@ -215,7 +264,8 @@ public class PortfolioService(
                 SecurityId = group.Key,
                 Security = security,
                 Ticker = ticker,
-                TotalShares = fifoResult.TotalShares + walletShares,
+                Brokers = brokerBreakdown,
+                TotalShares = brokerShares + walletShares,
                 AverageSharePrice = averageSharePrice,
                 TotalInvested = totalInvested,
                 // Combined (broker + wallet) value, used for display and allocation %.
@@ -279,6 +329,7 @@ public class PortfolioService(
                 TotalInvested = p.TotalInvested,
                 TotalShares = p.TotalShares,
                 AverageSharePrice = p.AverageSharePrice,
+                Brokers = p.Brokers,
                 Sector = p.Security?.Sector,
                 Industry = p.Security?.Industry,
                 Geography = p.Security?.Geography,

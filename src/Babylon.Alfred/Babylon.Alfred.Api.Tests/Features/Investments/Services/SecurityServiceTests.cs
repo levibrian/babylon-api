@@ -341,6 +341,66 @@ public class SecurityServiceTests
     }
 
     [Fact]
+    public async Task CreateOrGetByTickerAsync_WithNonEurYahooCurrency_SetsQuoteCurrency()
+    {
+        // Arrange
+        var ticker = "HYPE32196-USD";
+        autoMocker.GetMock<ISecurityRepository>()
+            .Setup(x => x.GetByTickerAsync(ticker))
+            .ReturnsAsync((Security?)null);
+
+        var yahooResults = new List<Babylon.Alfred.Api.Infrastructure.YahooFinance.Models.YahooSearchResult>
+        {
+            new() { Symbol = ticker, ShortName = "Hyperliquid USD", QuoteType = "CRYPTOCURRENCY", Exchange = "CCC", Currency = "USD" }
+        };
+        autoMocker.GetMock<IYahooMarketDataService>()
+            .Setup(x => x.SearchAsync(ticker))
+            .ReturnsAsync(yahooResults);
+
+        Security? captured = null;
+        autoMocker.GetMock<ISecurityRepository>()
+            .Setup(x => x.AddOrUpdateAsync(It.IsAny<Security>()))
+            .Callback<Security>(s => captured = s)
+            .ReturnsAsync((Security s) => s);
+
+        // Act
+        await sut.CreateOrGetByTickerAsync(ticker);
+
+        // Assert
+        captured!.QuoteCurrency.Should().Be("USD");
+    }
+
+    [Fact]
+    public async Task CreateOrGetByTickerAsync_WithEurYahooCurrency_LeavesQuoteCurrencyNull()
+    {
+        // Arrange
+        var ticker = "BTC-EUR";
+        autoMocker.GetMock<ISecurityRepository>()
+            .Setup(x => x.GetByTickerAsync(ticker))
+            .ReturnsAsync((Security?)null);
+
+        var yahooResults = new List<Babylon.Alfred.Api.Infrastructure.YahooFinance.Models.YahooSearchResult>
+        {
+            new() { Symbol = ticker, ShortName = "Bitcoin EUR", QuoteType = "CRYPTOCURRENCY", Exchange = "CCC", Currency = "EUR" }
+        };
+        autoMocker.GetMock<IYahooMarketDataService>()
+            .Setup(x => x.SearchAsync(ticker))
+            .ReturnsAsync(yahooResults);
+
+        Security? captured = null;
+        autoMocker.GetMock<ISecurityRepository>()
+            .Setup(x => x.AddOrUpdateAsync(It.IsAny<Security>()))
+            .Callback<Security>(s => captured = s)
+            .ReturnsAsync((Security s) => s);
+
+        // Act
+        await sut.CreateOrGetByTickerAsync(ticker);
+
+        // Assert
+        captured!.QuoteCurrency.Should().BeNull();
+    }
+
+    [Fact]
     public async Task CreateOrGetByTickerAsync_WhenTickerNotFoundOnYahoo_ShouldThrowException()
     {
         // Arrange
