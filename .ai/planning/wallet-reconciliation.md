@@ -102,10 +102,11 @@ Fase 2
 | 2026-11-06 | El descuadre avisa; nunca corrige solo | Lo que falta (compra olvidada, airdrop, staking) lo carga el usuario |
 | 2026-12-06 | Ethereum vía RPC público, no Etherscan | El free tier de Etherscan quedó deprecado |
 | 2026-12-07 | Valor de wallets fusionado en `get_portfolio` | Sin eso, los % ignoraban ~€2.800 |
+| 2026-12-09 | Sin paso de "borrar transacciones viejas de crypto" | No hay ninguna en Babylon (H1) |
 
 ### Hallazgos de la review (2026-12-09)
 
-- **H1 · La migración del plan ya no aplica.** El plan decía "borrar las transacciones viejas de crypto y cargar una apertura". Hoy BTC, ETH y SOL no tienen transacciones en Babylon (`get_portfolio` del 09/12: invertido 0, sin brokers). Queda solo la apertura.
+- **H1 · La migración del plan ya no aplica.** ✓ Resuelto (2026-12-09): se quita. Hoy BTC, ETH y SOL no tienen transacciones en Babylon, así que no hay nada que borrar; queda solo la apertura.
 - **H2 · El plan es anterior al concepto de broker.** Con FIFO por broker (Revolut X, R10), una transferencia no puede ser "neutra": tiene que sacar lotes de un custodio y ponerlos en otro. Propuesta: MetaMask como custodio en la misma lista de brokers. ⚑ Confirmar.
 - **H3 · El costo de apertura no es el costo fiscal.** La apertura usa el precio de hoy, no lo que se pagó en Binance o Kraken. Sirve para P&L desde hoy y para el Trim System, pero no para el IRPF de las ventas de 2027. Propuesta: marcar la apertura para que el cálculo fiscal no la tome como costo real. ⚑ Confirmar, o cargar el costo histórico si lo tenés.
 - **H4 · Valor desde la cadena o desde el ledger (R6).** Propuesta: el valor sale de la cadena (lo que hay de verdad) y el ledger solo pone el costo. El descuadre explica la diferencia. ⚑ Confirmar.
@@ -124,7 +125,6 @@ Fase 2
 - `TransactionType.Transfer`; `TotalAmount` = 0 para Transfer (hoy cae en el default con forma de Buy).
 - Comisión de red: recorta unidades del lote más viejo, sin pasar por la venta FIFO.
 - Con H2: `SupportedBrokers` suma `"MetaMask"`, y la transferencia es una salida de un broker y una entrada en otro que conserva costo y fecha.
-- Efecto aceptado: los `PortfolioSnapshot` y el P&L realizado anteriores a la apertura no se recalculan.
 - Riesgo: límites del RPC público de Solana (alternativa: proveedor con key, como Helius).
 
 **Gate → Tech aprobada** (pendiente)
