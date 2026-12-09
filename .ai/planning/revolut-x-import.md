@@ -12,7 +12,7 @@
 - **Por qué ahora:** el plan crypto compra por tramos semanales en Revolut X; cada tramo tiene que verse sin intervención manual.
 - **Resultado esperado:** después de cada compra, `get_portfolio` muestra unidades, invertido, P&L y peso de Revolut X junto a Trade Republic y MetaMask, y el dashboard borra su copia manual.
 - **North star:** "one place for all my holdings across brokers": Revolut X es el segundo broker.
-- **Entra:** compras y ventas spot contra EUR, comisiones, cash EUR de Revolut X, import repetible sin duplicados. **No entra:** poner órdenes, envíos a MetaMask y recepciones (hasta que haya un caso real), staking y recompensas, sub-cuentas, cálculo fiscal, precios históricos, transacciones en otra moneda (ver Multi-currency), lectura directa con API key (v2).
+- **Entra:** compras y ventas spot contra EUR, comisiones, import repetible sin duplicados. **No entra:** poner órdenes, envíos a MetaMask y recepciones (hasta que haya un caso real), staking y recompensas, cash de Revolut X (R9), sub-cuentas, cálculo fiscal, precios históricos, transacciones en otra moneda (ver Multi-currency), lectura directa con API key (v2).
 - **Prioridad:** alta.
 
 **Gate → ¿vale la pena?** Sí (2026-12-07)
@@ -51,7 +51,7 @@ El conector de Revolut X: `revx_get_transactions` lista los movimientos e ids; `
 6. **R6 · Comisión** leída de cada movimiento, nunca de un % fijo. En EUR = `source.amount` × `fee` ÷ (`destination.amount` + `fee`). Precio por unidad = (`source.amount` − comisión EUR) ÷ unidades, así el costo total es exactamente `source.amount` (comisión incluida, sin contarla dos veces). La comisión en unidades de crypto no se guarda.
 7. **R7 · Securities.** BTC, ETH, SOL, LINK → `{X}-EUR`; HYPE → `HYPE32196-USD` (Yahoo no tiene HYPE-EUR), valuado en EUR con `Security.QuoteCurrency` + FX de Frankfurter. Moneda sin security → `errors`, no corta el resto.
 8. **R8 · Broker.** Cada transacción y cada saldo de cash tiene broker. Lo existente es Trade Republic. Valores válidos: `Trade Republic`, `Revolut X`.
-9. **R9 · Cash EUR de Revolut X** se carga desde `revx_get_balances` por broker. Las compras se pagan desde la cuenta Revolut, así que no restan cash de Revolut X.
+9. **R9 · Sin cash de Revolut X.** El dinero vive en la cuenta Revolut (fuera de Babylon) y la crypto llega directo a Revolut X, así que Revolut X no tiene cash propio que trackear: su `CashBalance` queda en 0 y las compras no restan cash de ningún broker en Babylon. Decidido por Brian 2026-12-09.
 10. **R10 · FIFO por broker.** Una venta en Revolut X nunca consume un lote de Trade Republic.
 
 ### Contrato con los clientes
@@ -97,6 +97,7 @@ _Con fixtures sintéticos (el repo es público). La verificación contra los sal
 | 2026-12-08 | No es multi-currency: las compras de Revolut X ya llegan en EUR | Transacciones en otra moneda son la feature Multi-currency |
 | 2026-12-08 | Comisión en unidades de crypto no se guarda; `Fees` sigue en EUR | Ningún AC lo necesita |
 | 2026-12-08 | Broker como allow-list en código (`SupportedBrokers`), no tabla | Set cerrado de 2 valores; una tabla sería estructura especulativa |
+| 2026-12-09 | Sin cash de Revolut X (R9) | Brian tiene el dinero en Revolut y la crypto va directo a Revolut X; no hay saldo que trackear |
 | 2026-12-08 | Parqueado: separar `Security` (ISIN) de `Listing` (ticker) | Para Multi-currency; ver `.ai/ideas.md` |
 
 ### Hallazgos de la review (2026-12-09)
