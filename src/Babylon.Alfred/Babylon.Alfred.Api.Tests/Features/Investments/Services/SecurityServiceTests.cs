@@ -401,6 +401,93 @@ public class SecurityServiceTests
     }
 
     [Fact]
+    public async Task CreateOrGetByTickerAsync_WhenExistingSecurityHasNullQuoteCurrency_ShouldBackfillFromYahoo()
+    {
+        // Arrange
+        var ticker = "HYPE32196-USD";
+        var existingSecurity = fixture.Build<Security>()
+            .With(s => s.Ticker, ticker)
+            .With(s => s.QuoteCurrency, (string?)null)
+            .Create();
+        autoMocker.GetMock<ISecurityRepository>()
+            .Setup(x => x.GetByTickerAsync(ticker))
+            .ReturnsAsync(existingSecurity);
+
+        var yahooResults = new List<Babylon.Alfred.Api.Infrastructure.YahooFinance.Models.YahooSearchResult>
+        {
+            new() { Symbol = ticker, ShortName = "Hyperliquid USD", QuoteType = "CRYPTOCURRENCY", Exchange = "CCC", Currency = "USD" }
+        };
+        autoMocker.GetMock<IYahooMarketDataService>()
+            .Setup(x => x.SearchAsync(ticker))
+            .ReturnsAsync(yahooResults);
+
+        Security? captured = null;
+        autoMocker.GetMock<ISecurityRepository>()
+            .Setup(x => x.AddOrUpdateAsync(It.IsAny<Security>()))
+            .Callback<Security>(s => captured = s)
+            .ReturnsAsync((Security s) => s);
+
+        // Act
+        var result = await sut.CreateOrGetByTickerAsync(ticker);
+
+        // Assert
+        result.Ticker.Should().Be(ticker);
+        captured!.QuoteCurrency.Should().Be("USD");
+        autoMocker.GetMock<ISecurityRepository>().Verify(x => x.AddOrUpdateAsync(It.IsAny<Security>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task CreateOrGetByTickerAsync_WhenExistingSecurityAlreadyHasQuoteCurrency_ShouldNotCallYahoo()
+    {
+        // Arrange
+        var ticker = "HYPE32196-USD";
+        var existingSecurity = fixture.Build<Security>()
+            .With(s => s.Ticker, ticker)
+            .With(s => s.QuoteCurrency, "USD")
+            .Create();
+        autoMocker.GetMock<ISecurityRepository>()
+            .Setup(x => x.GetByTickerAsync(ticker))
+            .ReturnsAsync(existingSecurity);
+
+        // Act
+        var result = await sut.CreateOrGetByTickerAsync(ticker);
+
+        // Assert
+        result.Ticker.Should().Be(ticker);
+        autoMocker.GetMock<IYahooMarketDataService>().Verify(x => x.SearchAsync(It.IsAny<string>()), Times.Never);
+        autoMocker.GetMock<ISecurityRepository>().Verify(x => x.AddOrUpdateAsync(It.IsAny<Security>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CreateOrGetByTickerAsync_WhenExistingSecurityHasNullQuoteCurrencyAndYahooConfirmsEur_ShouldLeaveItNull()
+    {
+        // Arrange
+        var ticker = "BTC-EUR";
+        var existingSecurity = fixture.Build<Security>()
+            .With(s => s.Ticker, ticker)
+            .With(s => s.QuoteCurrency, (string?)null)
+            .Create();
+        autoMocker.GetMock<ISecurityRepository>()
+            .Setup(x => x.GetByTickerAsync(ticker))
+            .ReturnsAsync(existingSecurity);
+
+        var yahooResults = new List<Babylon.Alfred.Api.Infrastructure.YahooFinance.Models.YahooSearchResult>
+        {
+            new() { Symbol = ticker, ShortName = "Bitcoin EUR", QuoteType = "CRYPTOCURRENCY", Exchange = "CCC", Currency = "EUR" }
+        };
+        autoMocker.GetMock<IYahooMarketDataService>()
+            .Setup(x => x.SearchAsync(ticker))
+            .ReturnsAsync(yahooResults);
+
+        // Act
+        var result = await sut.CreateOrGetByTickerAsync(ticker);
+
+        // Assert
+        result.Ticker.Should().Be(ticker);
+        autoMocker.GetMock<ISecurityRepository>().Verify(x => x.AddOrUpdateAsync(It.IsAny<Security>()), Times.Never);
+    }
+
+    [Fact]
     public async Task CreateOrGetByTickerAsync_WhenTickerNotFoundOnYahoo_ShouldThrowException()
     {
         // Arrange

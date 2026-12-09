@@ -42,6 +42,11 @@ public class SecurityService(
         var existingSecurity = await securityRepository.GetByTickerAsync(ticker);
         if (existingSecurity != null)
         {
+            if (existingSecurity.QuoteCurrency == null)
+            {
+                await BackfillQuoteCurrencyAsync(existingSecurity);
+            }
+
             return new CompanyDto(
                 existingSecurity.Ticker,
                 existingSecurity.SecurityName,
@@ -89,6 +94,24 @@ public class SecurityService(
             savedSecurity.Industry,
             savedSecurity.Geography,
             savedSecurity.MarketCap);
+    }
+
+    /// <summary>
+    /// Backfills QuoteCurrency on a security created before that column existed (or before
+    /// this logic did) - resolved once from Yahoo and persisted, not re-checked after that.
+    /// </summary>
+    private async Task BackfillQuoteCurrencyAsync(Security security)
+    {
+        var results = await yahooMarketDataService.SearchAsync(security.Ticker);
+        var result = results.FirstOrDefault(r => r.Symbol.Equals(security.Ticker, StringComparison.OrdinalIgnoreCase));
+
+        if (result == null || string.IsNullOrWhiteSpace(result.Currency) || result.Currency == "EUR")
+        {
+            return;
+        }
+
+        security.QuoteCurrency = result.Currency;
+        await securityRepository.AddOrUpdateAsync(security);
     }
 
     public async Task<Security> CreateAsync(CreateCompanyRequest request)

@@ -82,7 +82,7 @@ _Con fixtures sintéticos (el repo es público). La verificación contra los sal
 - [ ] **AC-RVX-4** · Una compra de €1.000 que recibe 0,0198 BTC netos con comisión 0,0002 BTC queda con comisión €10,00 (1%), leída del movimiento, y costo total €1.000,00. *(R6)*
 - [ ] **AC-RVX-5** · `get_portfolio` devuelve las cripto con invertido y P&L de Revolut X y el valor de mercado de Revolut X queda dentro de ±1% del total de `revx_get_balances`. *(R8)*
 - [ ] **AC-RVX-6** · Las posiciones y el cash de Trade Republic no cambian. *(R8, R9)*
-- [ ] **AC-RVX-7** · HYPE aparece valuado en EUR. *(R7)*
+- [x] **AC-RVX-7** · HYPE aparece valuado en EUR. *(R7)* — confirmado en vivo 2026-12-09 tras el fix de `QuoteCurrency` NULL en `SecurityService` (ver `revamp.md` Bugs fixed).
 - [ ] **AC-RVX-8** · Una moneda sin security, un `send` y un `stake` aparecen en `errors` y no cortan el resto. *(R2, R7)*
 - [ ] **AC-RVX-9** · Con una compra en cada broker y una venta en Revolut X, la venta consume solo el lote de Revolut X. *(R10)*
 
