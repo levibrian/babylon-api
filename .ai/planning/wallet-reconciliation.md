@@ -1,121 +1,141 @@
-# Self-custody wallet reconciliation
+# External Wallets (WAL)
 
-**Status: active (2026-11-06).** Split into two phases — Phase 1 (balance-only value) is next up; Phase 2 (cost basis / P&L / Trim System) is deferred until Phase 1 is live.
+2026-11-06 · @Brian · **Estado:** Fase 1 hecha (2026-12-06/07). Fase 2 en Borrador: falta decidir H2–H4 (ver "Hallazgos").
 
-## Problem
+> Formato: `_template.md`. Niveles: 1 Negocio → 2 Producto → 3 Tech → 4 Estado. As-built de la Fase 1: `../features/external-wallets.md`.
 
-Crypto holdings (ETH, BTC, SOL) are tracked via the `Transaction` ledger, same model as stocks — FIFO cost basis from imported/manual Buy/Sell/Dividend records. Works cleanly for Trade Republic stocks.
+---
 
-For crypto it's broken down: historical purchases were made on Binance, later moved to Kraken, then to self-custody (currently MetaMask), with untracked transfers, gas fees, and purchases never logged. The ledger no longer reflects reality, and reconstructing exact historical cost basis isn't practical — purchases on Binance/Kraken are off-chain exchange trades; the chain only ever sees the later withdrawal (an address receiving X of an asset, no EUR price attached). Cost basis for exchange-bought crypto can never be recovered from on-chain data alone.
+## 1 · Negocio
 
-Broader goal: Babylon should be Brian's single consolidated view of wealth, flexible enough to incorporate holdings from multiple external providers (self-custody wallets now; eToro and Revolut later, each their own spec). This spec covers **self-custody wallet reconciliation only** — not tied to any specific wallet software. `ExternalWallet` only needs an address and a chain; it doesn't care whether the key lives in MetaMask, Rabby, a hardware wallet, or anything else. MetaMask is today's concrete instance, not a structural dependency.
+- **Problema:** la crypto en self-custody (MetaMask: ETH, BTC, SOL) no tenía valor en Babylon. Su historial (Binance → Kraken → MetaMask, con transferencias y gas sin registrar) no se puede reconstruir: la cadena nunca dice cuánto EUR se pagó en un exchange.
+- **Por qué ahora:** sin el valor de las wallets, los % y el rebalanceo estaban mal (~€2.800 invisibles). Eso lo resolvió la Fase 1. La Fase 2 hace falta para tener costo y P&L en crypto, y para mover crypto entre Revolut X y MetaMask sin perder el costo.
+- **Resultado esperado:** Fase 1: `get_portfolio` muestra el valor real de las wallets. Fase 2: las posiciones de MetaMask tienen invertido y P&L, Babylon avisa si el ledger no cuadra con la cadena, y una transferencia Revolut X → MetaMask conserva el costo.
+- **North star:** "one place for all my holdings across brokers": MetaMask es un custodio más.
+- **Entra:** wallets por dirección y cadena (ETH, BTC, SOL nativos), valor en vivo, y en Fase 2 costo desde una apertura, transferencias entre custodios propios y aviso de descuadre. **No entra:** reconstruir el historial, tokens (LINK ERC-20, HYPE), sync programado, otras cadenas.
+- **Prioridad:** Fase 1 alta (hecha). Fase 2 media: hoy nada de dinero depende de ella; se vuelve necesaria con la primera transferencia Revolut X → MetaMask.
 
-Brian's current self-custody holdings span three chains under one MetaMask app: ETH (Ethereum), BTC (Bitcoin), SOL (Solana) — each chain has its own distinct address (MetaMask's "one wallet" UI hides three separate address/key pairs; EVM chains do share one address, but BTC and SOL use different address formats, so this is three `ExternalWallet` rows to reconcile, not one). Any future EVM chain (Polygon, Arbitrum, etc.) would reuse the ETH address — new `Chain` enum value, same address, new balance client.
+**Gate → ¿vale la pena?** Sí (2026-11-06)
 
-## Goals
+---
 
-- Give crypto a current market value derived from on-chain balance × live price, without requiring precise historical reconstruction (Phase 1).
-- Verify Babylon's recorded crypto holdings match what's actually on-chain (Phase 2, once a ledger baseline exists).
-- Give crypto a clean, accurate cost-basis baseline going forward so P&L and the Trim System (Tom Nash, +50%/+100% triggers) work correctly for crypto again (Phase 2).
-- Support future transfers between custody sources (Revolut → self-custody, wallet → wallet) without corrupting cost basis (Phase 2).
-- Keep the design extensible to additional wallets/chains later (e.g. a hardware wallet) without rearchitecting.
+## 2 · Producto
 
-## Non-goals
+### Qué trae la Fase 2, en corto
 
-- No automated/scheduled syncing (Quartz job, stored balance history). Value is computed on-demand when portfolio/rebalancing data is requested — no automation needed.
-- No support for arbitrary tokens beyond the three in scope (ETH, BTC, SOL) in this spec (extensible later).
-- No eToro or Revolut integration (separate specs).
-- No attempt to reconstruct historical on-chain or exchange transactions, in either phase.
-- No dropping cost-basis/P&L tracking for crypto long-term — Phase 1 just defers it; Phase 2 (below) still lands the ledger. Pure balance-only forever was considered and rejected (breaks Trim System, which needs cost basis) — see Design decision.
+1. **Costo y P&L para la crypto de MetaMask.** Una compra de apertura por moneda (saldo de hoy × precio de hoy) es el punto de partida. Desde ahí, `get_portfolio` muestra invertido y P&L para MetaMask como para cualquier broker.
+2. **Transferencias que conservan el costo.** Revolut X → MetaMask (o wallet → wallet) mueve los lotes con su costo, sin generar P&L. Es el `send` que el import de Revolut X hoy manda a `errors`.
+3. **Aviso de descuadre.** Babylon compara el saldo en la cadena con las unidades del ledger. Si difieren más que el polvo, avisa; nunca corrige solo.
 
-## Phase 1 — balance-only value (build now)
+Lo que **no** trae: el Trim System (solo le da el costo que necesita), historial previo, tokens.
 
-Rebalancing only needs current market value and target %, not cost basis — the north star ("buy/sell to hit target allocations") is fully served without a ledger. Cost basis is only needed for P&L and the Trim System, which can wait.
+### Conceptos
 
-### Scope
+| Concepto | Qué es |
+| --- | --- |
+| Wallet | Una dirección en una cadena (ETH, BTC o SOL). MetaMask agrupa 3. Una wallet de hardware sería otra |
+| Custodio | Dónde está la crypto: Revolut X o MetaMask. En Fase 2, MetaMask se trata como un broker más |
+| Apertura | La compra inicial que fija el costo de lo que ya hay en la wallet, a precio del día |
+| Transferencia | Mover crypto entre custodios propios. No es compra ni venta |
+| Descuadre (drift) | Saldo en la cadena − unidades en el ledger |
 
-- `ExternalWallet` entity: `Id, UserId, Address, Chain, Label, IsActive, CreatedAt`. Table `external_wallets`. One row per (address, chain) — 3 rows for Brian today.
-- Chain balance clients (`Infrastructure/`), one per chain behind `IChainBalanceClient.GetBalanceAsync(address) → decimal`:
-  - **Ethereum** — Etherscan public API.
-  - **Bitcoin** — Blockstream Esplora API (`blockstream.info/api`).
-  - **Solana** — public JSON-RPC (`api.mainnet-beta.solana.com`), `getBalance`.
-- `Features/ExternalWallets/`: `IExternalWalletValueService`/impl — for each active wallet, fetch on-chain balance, fetch current price (reuses existing market price lookup), return `{ ticker, balance, pricePerUnit, marketValue }`. No ledger comparison, no drift, no status — that's Phase 2.
-- Surfaced as an extra field on crypto positions in `get_portfolio` / rebalancing, and feeds target-% / buy-sell amounts same as any other held security.
-- Endpoint: `GET /api/v1/external-wallets/value` (or folded into existing portfolio response — decide at build time, keep it a thin addition either way).
-- MCP tool: `get_wallet_value` (naming to revisit — avoid implying "reconciliation" before Phase 2 exists).
+### Reglas de negocio
 
-### Error handling
+**Fase 1 (hecha)**
 
-Same rule as Phase 2 below: a chain client failure never degrades the rest of the portfolio response — that wallet's value is `unavailable` with a reason, others unaffected.
+1. **R1 · Valor en vivo.** Valor = saldo on-chain × precio en EUR, calculado en cada pedido; no se guarda nada más que la dirección.
+2. **R2 · Fusión en el portfolio.** El valor de cada wallet se suma a la posición `{X}-EUR` (unidades y valor). Invertido y P&L no cambian: las wallets no tienen costo.
+3. **R3 · Base de asignación** = brokers + wallets + cash.
+4. **R4 · Falla aislada.** Si una cadena no responde, esa wallet queda `Unavailable` y `get_portfolio` marca `Partial`; el resto no cambia.
 
-### Testing
+**Fase 2 (propuesta)**
 
-- Each chain balance client: mocked HTTP — normal balance, empty wallet, API error, rate limit.
-- `IExternalWalletValueService`: unit tests — normal value calc, one client failing while others succeed, wallet with zero balance.
-- Integration test: value endpoint with chain clients mocked.
+5. **R5 · Apertura.** Una compra por moneda en el custodio MetaMask: unidades = saldo on-chain del día, precio = precio de mercado del día. Queda marcada como apertura.
+6. **R6 · Valor y costo.** El valor sigue saliendo de la cadena (lo que realmente hay). El costo y el P&L salen del ledger de MetaMask. ⚑ Ver H2.
+7. **R7 · Transferencia.** Entre custodios propios: los lotes salen FIFO del origen y entran al destino con su costo y fecha original. No realiza P&L.
+8. **R8 · Comisión de red.** Si se paga en la misma crypto, reduce las unidades del lote más viejo transferido, sin P&L.
+9. **R9 · Descuadre.** Tolerancia fija: ETH 0,0001 · BTC 0,00001 · SOL 0,001. Dentro de la tolerancia, `Match`; fuera, `Drift` con la diferencia. Babylon nunca crea una transacción para corregirlo: avisa y el usuario carga lo que falte.
+10. **R10 · Revolut X `send`.** Un envío de Revolut X a una dirección registrada como wallet se importa como transferencia (R7). A una dirección desconocida sigue yendo a `errors`.
 
-### Phase 1 done when
+### Contrato con los clientes
 
-`get_portfolio` / rebalancing shows a market value for each of Brian's 3 wallets, sourced from live chain balance × live price, with no `Transaction` rows involved.
+| Tool | Fase 1 (hoy) | Fase 2 |
+| --- | --- | --- |
+| `add_wallet` | Registra dirección + cadena | Sin cambios |
+| `get_wallet_value` | Valor por wallet | Suma unidades del ledger, descuadre y estado (`Match` / `Drift`). ⚑ Ver H5 |
+| `get_portfolio` | Valor de wallets fusionado, sin costo | MetaMask aparece en `brokers` con invertido y P&L |
+| `get_transactions` | — | Aparecen la apertura y las transferencias |
+| `import_revolut_x_transactions` | `send` → `errors` | `send` a wallet registrada → transferencia |
 
-## Phase 2 — ledger, cost basis, reconciliation (deferred until Phase 1 is live)
+### Fases
 
-### Design decision: thin forward-only ledger, not full on-chain reconstruction or balance-only forever
+| Fase | Entrega | Hecho cuando |
+| --- | --- | --- |
+| 1 · Valor (hecha) | R1–R4 | `get_portfolio` muestra el valor en vivo de las 3 wallets, sin transacciones |
+| 2a · Apertura y costo | R5, R6 | `get_portfolio` muestra invertido y P&L de MetaMask para ETH, BTC y SOL |
+| 2b · Transferencias | R7, R8, R10 | Una transferencia Revolut X → MetaMask conserva el costo y no genera P&L |
+| 2c · Descuadre | R9 | `get_wallet_value` informa `Match` / `Drift` por wallet |
 
-Considered three options:
-1. **Balance-only, permanently** — no ledger ever, no cost basis, no P&L for crypto. Rejected as a permanent state: breaks the Trim System goal. (Adopted temporarily as Phase 1, above — not the same as this rejection; Phase 1 is a staging step toward Phase 2, not the end state.)
-2. **Full on-chain reconstruction** — derive cost basis by aggregating historical on-chain transactions, no Babylon-side ledger. Rejected: on-chain data never carries the EUR price paid for exchange purchases (Binance/Kraken trades are off-chain), so this can't actually produce a cost basis for existing holdings.
-3. **Thin forward-only ledger (chosen)** — one opening `Buy` transaction per asset today (baseline), then log only new buys/transfers by hand from here, same bookkeeping already required for stocks. No attempt to reconstruct the past.
+### Criterios de aceptación
 
-### Data model additions
+_Fixtures sintéticos (repo público)._
 
-`TransactionType` enum gains a new value: `Transfer`.
-- Represents moving holdings between custody sources Brian owns (Revolut → self-custody, wallet → wallet).
-- Does not affect cost basis or realized P&L.
-- If a network fee was paid in the transferred asset, the fee reduces the oldest FIFO lot's share quantity directly (a quantity shave) — it does **not** flow through the Sell/FIFO-consumption path, so it books zero realized P&L. `TotalAmount`'s switch expression needs a `Transfer` case added (currently falls through to the `Buy`-shaped default, which is wrong — no money moves in a Transfer).
+Fase 1 (verificados en vivo el 2026-12-06/07)
+- [x] **AC-WAL-1** · `get_portfolio` suma el valor de las 3 wallets a BTC-EUR, ETH-EUR y SOL-EUR, sin transacciones. *(R1, R2)*
+- [x] **AC-WAL-2** · La base de asignación incluye las wallets; invertido y P&L no. *(R2, R3)*
+- [x] **AC-WAL-3** · Con la cadena de SOL caída, `Partial = true` y el resto igual. *(R4)*
 
-### Components
+Fase 2
+- [ ] **AC-WAL-4** · Apertura con saldo 0,5 ETH y precio €3.000 → lote de 0,5 ETH con costo €1.500; ese día, P&L = 0. *(R5)*
+- [ ] **AC-WAL-5** · Con la apertura de AC-WAL-4 y ETH a €3.300, `get_portfolio` muestra MetaMask con invertido €1.500, valor €1.650 y P&L +€150. *(R6)*
+- [ ] **AC-WAL-6** · Revolut X tiene 0,02 BTC con costo €1.000. Se transfieren 0,01 BTC con comisión de red de 0,0001 BTC → Revolut X queda con 0,01 BTC y costo €500, MetaMask con 0,0099 BTC y costo €500, y el P&L realizado es 0. *(R7, R8)*
+- [ ] **AC-WAL-7** · Cadena 1,00005 ETH y ledger 1 ETH → `Match`. Cadena 1,001 ETH → `Drift` +0,001, sin transacción nueva. *(R9)*
+- [ ] **AC-WAL-8** · Un `send` de Revolut X a una dirección registrada se importa como transferencia; a una dirección desconocida va a `errors`. *(R10)*
 
-**`WalletReconciliationService`** (`Features/ExternalWallets/`) — supersedes Phase 1's value service:
-- For each active `ExternalWallet` belonging to the user:
-  - Fetches on-chain balance via the chain-appropriate client (reuse Phase 1 clients).
-  - Computes ledger-derived shares for the matching ticker (reuses existing FIFO logic).
-  - Returns: ticker, on-chain balance, ledger balance, drift, status (`Match` / `Drift`).
-- Drift tolerance: fixed per-asset constant, not configurable in v1 — chosen small enough to be genuine dust, not a real discrepancy:
-  - ETH: 0.0001
-  - BTC: 0.00001
-  - SOL: 0.001
-- **What `Drift` means:** not an error Babylon auto-fixes. It's a signal for Brian to investigate and manually log whatever's missing (a forgotten buy, an airdrop, a gift, a staking reward) as a normal ledger entry. The reconciliation result reports the discrepancy; it never writes a correcting transaction itself.
+### Decisiones
 
-**Endpoint:** `GET /api/v1/external-wallets/reconciliation` (replaces/extends Phase 1's `value` endpoint)
-- Returns reconciliation results for the signed-in user's active wallets.
-- Exposed via MCP tool `get_wallet_reconciliation` (replaces Phase 1's `get_wallet_value`), and optionally surfaced as an extra field on crypto positions in `get_portfolio`.
+| Fecha | Decisión | Por qué |
+| --- | --- | --- |
+| 2026-11-06 | Dos fases: valor primero, costo después | El rebalanceo solo necesita valor y objetivo; el costo puede esperar |
+| 2026-11-06 | Ledger hacia adelante desde una apertura; no reconstruir el historial | La cadena nunca tiene el precio en EUR de una compra en un exchange |
+| 2026-11-06 | Rechazado: solo saldo para siempre | Sin costo no hay P&L ni Trim System |
+| 2026-11-06 | El descuadre avisa; nunca corrige solo | Lo que falta (compra olvidada, airdrop, staking) lo carga el usuario |
+| 2026-12-06 | Ethereum vía RPC público, no Etherscan | El free tier de Etherscan quedó deprecado |
+| 2026-12-07 | Valor de wallets fusionado en `get_portfolio` | Sin eso, los % ignoraban ~€2.800 |
 
-### Testing (Phase 2 additions)
+### Hallazgos de la review (2026-12-09)
 
-- `WalletReconciliationService`: unit tests — exact match, drift within tolerance, drift beyond tolerance (per asset, since tolerances differ), ticker with no ledger history at all, one chain client failing while others succeed.
-- Integration test: reconciliation endpoint with chain clients mocked.
-- `Transfer` transaction type: verify it does not affect cost basis or generate P&L, and correctly shaves the fee off the oldest lot's quantity when present. Verify `TotalAmount` returns 0 for `Transfer` (no money changes hands) even when a fee is set.
+- **H1 · La migración del plan ya no aplica.** El plan decía "borrar las transacciones viejas de crypto y cargar una apertura". Hoy BTC, ETH y SOL no tienen transacciones en Babylon (`get_portfolio` del 09/12: invertido 0, sin brokers). Queda solo la apertura.
+- **H2 · El plan es anterior al concepto de broker.** Con FIFO por broker (Revolut X, R10), una transferencia no puede ser "neutra": tiene que sacar lotes de un custodio y ponerlos en otro. Propuesta: MetaMask como custodio en la misma lista de brokers. ⚑ Confirmar.
+- **H3 · El costo de apertura no es el costo fiscal.** La apertura usa el precio de hoy, no lo que se pagó en Binance o Kraken. Sirve para P&L desde hoy y para el Trim System, pero no para el IRPF de las ventas de 2027. Propuesta: marcar la apertura para que el cálculo fiscal no la tome como costo real. ⚑ Confirmar, o cargar el costo histórico si lo tenés.
+- **H4 · Valor desde la cadena o desde el ledger (R6).** Propuesta: el valor sale de la cadena (lo que hay de verdad) y el ledger solo pone el costo. El descuadre explica la diferencia. ⚑ Confirmar.
+- **H5 · Una tool o dos.** El plan reemplazaba `get_wallet_value` por `get_wallet_reconciliation`. Propuesta (Rule 0): mantener `get_wallet_value` y sumarle el descuadre.
+- **H6 · Tokens fuera.** MetaMask solo lee monedas nativas. LINK (ERC-20) o HYPE en MetaMask no se verían. Fuera de alcance hasta que haya un caso real.
 
-### Migration (one-time, manual — not a coded feature)
+**Gate → Definition of Ready:** pendiente de H2–H4.
 
-Operational step Brian performs once per asset (ETH, BTC, SOL), not an automated migration in code:
+---
 
-1. Record the actual current balance for the asset (via the relevant chain explorer or the wallet itself).
-2. Delete existing `Transaction` records for that asset — their cost basis no longer reflects reality (Binance → Kraken → self-custody, with untracked transfers and gas fees).
-3. Insert one opening `Buy` transaction: quantity = real balance today, price = market price today. This becomes the new cost basis baseline.
-4. Going forward:
-   - Each Revolut purchase is logged as a normal `Buy` transaction (manually, or via a future Revolut CSV importer — separate spec).
-   - Each transfer between Brian's own custody sources (Revolut → self-custody, wallet → wallet) is logged as a `Transfer` — no cost basis impact, only fee if applicable.
+## 3 · Tech
 
-Trades away precise historical P&L (impossible to reconstruct cleanly — on-chain data never carries the EUR price paid on an exchange) for a clean, accurate baseline from which the Trim System and crypto P&L tracking work correctly again.
+**Fase 1 (as-built):** `../features/external-wallets.md`. `ExternalWallet` (`external_wallets`, único por `(UserId, Address, Chain)`), clientes `EthereumRpcBalanceClient` / `BlockstreamBalanceClient` / `SolanaRpcBalanceClient` detrás de `IChainBalanceClient`, `YahooCryptoPriceClient`, `ExternalWalletService`, fusión en `PortfolioService.GetPortfolio`. 460/462 tests.
 
-Known side effect, accepted as-is: existing `PortfolioSnapshot` rows and any previously computed `RealizedPnL` predate this baseline reset and will look inconsistent with it going forward. They're not purged — they were accurate for their date, just disconnected from the new baseline. Not a cleanup step; documented here only.
+**Fase 2:** pendiente del agente. Insumos del plan original (no son decisiones):
+- `TransactionType.Transfer`; `TotalAmount` = 0 para Transfer (hoy cae en el default con forma de Buy).
+- Comisión de red: recorta unidades del lote más viejo, sin pasar por la venta FIFO.
+- Con H2: `SupportedBrokers` suma `"MetaMask"`, y la transferencia es una salida de un broker y una entrada en otro que conserva costo y fecha.
+- Efecto aceptado: los `PortfolioSnapshot` y el P&L realizado anteriores a la apertura no se recalculan.
+- Riesgo: límites del RPC público de Solana (alternativa: proveedor con key, como Helius).
 
-## Open questions / future work
+**Gate → Tech aprobada** (pendiente)
 
-- eToro integration: copy-trading CFD exposure, synthetic — not real custody, needs its own data model (not `Transaction`-based, no traditional cost basis). Separate spec.
-- Revolut integration: no public API for retail; likely a CSV importer similar to the existing Trade Republic one. Separate spec.
-- Multi-wallet support: `ExternalWallet` already models this (one row per address+chain), but UI/aggregation across multiple wallets for the same ticker isn't built in this spec — add when a second wallet for an already-covered asset (e.g. a hardware wallet also holding ETH) actually gets added.
-- Solana public RPC rate limits: no real mitigation planned in v1; revisit (e.g. a keyed provider like Helius) if it becomes a practical problem.
-- Phase 1 → Phase 2 naming: `get_wallet_value` (Phase 1) vs `get_wallet_reconciliation` (Phase 2) — confirm whether Phase 2 fully replaces Phase 1's tool/endpoint or whether value stays a simpler surface even after reconciliation lands.
+---
+
+## 4 · Estado
+
+| Fase | Estado | PR |
+| --- | --- | --- |
+| 1 · Valor | Hecha 2026-12-06; fusión en portfolio 2026-12-07 | `e206235`, `98d77b6` |
+| 2a · Apertura y costo | Borrador (H2–H4) | — |
+| 2b · Transferencias | Borrador | — |
+| 2c · Descuadre | Borrador | — |
