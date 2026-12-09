@@ -5,11 +5,11 @@
 | Entity | Table | Purpose |
 |--------|-------|---------|
 | User | `users` | Portfolio owner. Local + Google auth. |
-| Security | `securities` | Investment instrument (Stock, ETF, Bond, Crypto, etc.). Unique by ticker. |
-| Transaction | `transactions` | Buy/Sell/Dividend/Split records. |
+| Security | `securities` | Investment instrument (Stock, ETF, Bond, Crypto, etc.). Unique by ticker. `QuoteCurrency` (nullable, null = EUR) drives FX conversion for non-EUR-quoted tickers (e.g. `HYPE32196-USD`). |
+| Transaction | `transactions` | Buy/Sell/Dividend/Split records. `Broker` (string, default `"Trade Republic"`) scopes FIFO per broker. |
 | AllocationStrategy | `allocation_strategies` | Target allocation % of the total portfolio per security per user. Source of truth for targets. Managed via `/api/v1/allocations`; `MarketPriceRepository` also reads it to pick which securities get prices. |
 | MarketPrice | `market_prices` | Cached market prices. FK to Security. Updated by Worker. |
-| CashBalance | `cash_balances` | User cash holdings. PK = UserId (one per user). |
+| CashBalance | `cash_balances` | User cash holdings per broker. PK = `(UserId, Broker)`. |
 | PortfolioSnapshot | `portfolio_snapshots` | Hourly portfolio value snapshots (history). |
 | RecurringSchedule | `recurring_schedules` | Recurring contribution plan. Table only — no code reads or writes it yet. |
 | RefreshToken | `refresh_tokens` | JWT refresh tokens with expiration and revocation. |
@@ -23,7 +23,7 @@
 ```
 User (1) ──> (N) Transaction
 User (1) ──> (N) AllocationStrategy
-User (1) ──> (1) CashBalance
+User (1) ──> (N) CashBalance  (one row per broker)
 User (1) ──> (1) InvestorProfile
 User (1) ──> (N) ExternalWallet
 User (1) ──> (N) RefreshToken
@@ -60,9 +60,9 @@ Security (1) ──> (N) RecurringSchedule
 | Security | `Ticker` — unique index |
 | AllocationStrategy | `(UserId, SecurityId)` — unique composite index |
 | MarketPrice | `SecurityId` — unique (one price per security) |
-| CashBalance | `UserId` — primary key |
+| CashBalance | `(UserId, Broker)` — primary key |
 | InvestorProfile | `UserId` — primary key |
-| Transaction | `(UserId, ImportFingerprint)` — unique partial index (where `ImportFingerprint IS NOT NULL`); dedupes CSV re-imports |
+| Transaction | `(UserId, ImportFingerprint)` — unique partial index (where `ImportFingerprint IS NOT NULL`); dedupes import re-runs (`ImportSource` = `TradeRepublic` or `RevolutX`) |
 | ExternalWallet | `(UserId, Address, Chain)` — unique composite index |
 
 ---
@@ -98,6 +98,12 @@ Security (1) ──> (N) RecurringSchedule
 ## CashUpdateSource Enum
 
 `Manual, Transaction`
+
+---
+
+## SupportedBrokers
+
+Code allow-list (`Features/Investments/Shared/SupportedBrokers.cs`), not a table — closed set of 2 values: `"Trade Republic"`, `"Revolut X"`. `CashBalanceService` throws `ArgumentException` on an unknown broker.
 
 ---
 
@@ -146,7 +152,7 @@ PostgreSQL via Npgsql. Retry on failure: 3 retries, 5-second max delay.
 | `ITransactionRepository` | Transaction | Add, GetAll, GetAllByUser, **GetOpenPositionsByUser**, GetDividendTransactionsByUser, GetBuyAndSellTransactionsByUserAndSecurity, GetById, Update, UpdateBulk, Delete, GetDistinctUserIdsWithUnbackfilledSells, GetExistingImportFingerprintsAsync |
 | `ISecurityRepository` | Security | GetByTicker, GetByTickers, GetByIds, GetByIsin, GetAllByIsin, GetAll, AddOrUpdate, Delete |
 | `IMarketPriceRepository` | MarketPrice | GetByTicker, GetByTickers, UpsertMarketPrice, MarkSecurityAsNotFound, GetSecuritiesNeedingUpdate |
-| `ICashBalanceRepository` | CashBalance | GetByUserId, AddOrUpdate |
+| `ICashBalanceRepository` | CashBalance | GetByUserId(userId, broker), AddOrUpdate |
 | `IPortfolioSnapshotRepository` | PortfolioSnapshot | AddSnapshot, GetSnapshotsByUser, GetLatestSnapshot, GetUserIdsWithPortfolios |
 | `IRefreshTokenRepository` | RefreshToken | GetByToken, Add, Update, RevokeAllUserTokens |
 | `IAllocationStrategyRepository` | AllocationStrategy | GetByUserId (includes Security), ReplaceForUser (update matching, add new, remove missing) |

@@ -1,6 +1,6 @@
 # Revolut X import (RVX)
 
-2026-12-07 · @Brian · **Estado:** Hecha (fases A, B y C en `main`, 2026-12-08). Falta verificar los AC contra los saldos reales y pasar las reglas a `.ai/features/` (as-built).
+2026-12-07 · @Brian · **Estado:** Hecha (fases A, B y C en `main`, 2026-12-08). Reglas as-built movidas a `../features/revolut-x-import.md`. Falta verificar los AC contra los saldos reales (manual, fuera del repo).
 
 > Formato: `_template.md`. Niveles: 1 Negocio → 2 Producto → 3 Tech → 4 Estado.
 
@@ -135,4 +135,4 @@ _Reconstruida desde lo implementado en `main` (2026-12-08)._
 | B · Import | Hecha 2026-12-08 | `f54b0c9` (directo a `main`) |
 | C · Portfolio por broker | Hecha 2026-12-08 | `36b5949` (directo a `main`) |
 
-Pendiente: verificar AC-RVX-1, -5 y -7 contra los saldos reales y mover las reglas a `.ai/features/`.
+Pendiente: verificar AC-RVX-1, -5 y -7 contra los saldos reales (manual, fuera del repo). Reglas as-built ya en `../features/revolut-x-import.md`.

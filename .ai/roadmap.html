@@ -746,18 +746,23 @@
   const COMMIT_PROFILING = { label: 'commit 4a19294', url: REPO + '/commit/4a19294' };
   const COMMIT_WALLETS = { label: 'commit e206235', url: REPO + '/commit/e206235' };
   const COMMIT_WALLETS_MERGE = { label: 'commit 98d77b6', url: REPO + '/commit/98d77b6' };
+  const COMMIT_RVX_A = { label: 'commit 646009c', url: REPO + '/commit/646009c' };
+  const COMMIT_RVX_B = { label: 'commit f54b0c9', url: REPO + '/commit/f54b0c9' };
+  const COMMIT_RVX_C = { label: 'commit 36b5949', url: REPO + '/commit/36b5949' };
 
   const FEATURES = [
     {
-      id: 'revolut-x', code: 'RVX', title: 'Revolut X Import', status: 'planned',
+      id: 'revolut-x', code: 'RVX', title: 'Revolut X Import', status: 'production',
       problem: 'Hoy la crypto de Revolut X vive fuera de Babylon — un dashboard aparte que Claude actualiza a mano y queda vieja después de cada compra del DCA semanal. Esta feature la trae a get_portfolio con costo base y P&L reales (hoy la crypto no tiene P&L), para que el total de holdings — Trade Republic + Revolut X + MetaMask — sea uno solo.',
       milestones: [
-        { status: 'planned', name: 'Tool import_revolut_x_transactions', deliverable: 'Misma forma que import_trade_republic_csv (imported / skippedDuplicates / errors), pero recibe el detalle ya resuelto por Claude desde el conector (revx_get_transaction), no un archivo — Babylon no guarda credenciales de Revolut X en v1. Dedupe por id de Revolut X como ImportFingerprint.' },
-        { status: 'planned', name: 'Concepto de Broker', deliverable: 'Ni Transaction ni CashBalance tienen hoy una columna Broker — es el cambio más grande de la feature. Cada transacción importada guarda broker ("Revolut X" / "Trade Republic"); CashBalance pasa a tener una fila por broker.' },
-        { status: 'planned', name: 'Mapeo por tipo + fee real', deliverable: 'buy/sell → Buy/Sell; send/receive → TransferOut/TransferIn (tipos nuevos); stake/un_stake/reward → no se importan, van a errors. Fee leída de cada transacción (destination.fee), nunca de un % fijo — cambia según el plan de Revolut del usuario.' },
-        { status: 'planned', name: 'get_portfolio / get_transactions / set_cash_balance con broker', deliverable: 'Posiciones crypto con desglose por broker (brokers: [{broker, shares, invested, marketValue}]); cashAmount = suma de brokers + cashByBroker; HYPE valuada en USD convertida a EUR (Yahoo no tiene HYPE-EUR). set_cash_balance acepta broker opcional, default Trade Republic para no romper nada existente.' },
+        { status: 'done', name: 'Fase A — Broker (2026-12-08)', deliverable: 'Columna Broker (string, no enum) en Transaction y CashBalance; migración nullable → backfill "Trade Republic" → NOT NULL. CashBalance pasa de PK=UserId a PK=(UserId, Broker). SupportedBrokers valida el allow-list.', link: COMMIT_RVX_A },
+        { status: 'done', name: 'Fase B — Tool import_revolut_x_transactions (2026-12-08)', deliverable: 'Misma forma que import_trade_republic_csv (imported / skippedDuplicates / errors / reverted), recibe el detalle ya resuelto por Claude desde el conector (revx_get_transaction) — Babylon no guarda credenciales de Revolut X en v1. Dedupe reusando ImportSource/ImportFingerprint. buy/sell → Buy/Sell; send/receive/stake/un_stake/reward → errors (sin casos reales hoy). Fee leída de cada transacción (destination.fee), nunca de un % fijo.', link: COMMIT_RVX_B },
+        { status: 'done', name: 'Fase C — get_portfolio / get_transactions con broker + HYPE en EUR (2026-12-08)', deliverable: 'Posiciones crypto con desglose por broker (brokers: [{broker, shares, invested, marketValue}]); cashAmount = suma de brokers + cashByBroker. Security.QuoteCurrency + FrankfurterFxClient (ECB, sin key) convierte HYPE de USD a EUR. get_rebalancing sin cambios de lógica.', link: COMMIT_RVX_C },
       ],
-      docs: [{ path: '.ai/planning/revolut-x-import.md', summary: 'Spec completa — payload real del conector, tabla de mapeo por tipo, regla de fee (% depende del plan Revolut, nunca hardcodeado), criterios de aceptación contra los saldos reales de Brian del 7/12, pregunta abierta sobre la fee en sells.' }],
+      docs: [
+        { path: '.ai/features/revolut-x-import.md', summary: 'Reglas as-built (R1–R10) — mapeo por tipo, fee leída del movimiento, broker, FIFO por broker, HYPE en EUR.' },
+        { path: '.ai/planning/revolut-x-import.md', summary: 'Historia de la spec — payload real del conector, decisiones de diseño, criterios de aceptación, pregunta abierta sobre la fee en sells. Pendiente: verificar AC-RVX-1/5/7 contra los saldos reales (manual, fuera del repo).' },
+      ],
       flows: [{ title: 'Import desde el conector', nodes: [
         { kind: 'actor', label: 'Claude\n(revx_get_transactions /\nrevx_get_transaction)' },
         { kind: 'service', label: 'import_revolut_x_transactions' },
@@ -766,9 +771,9 @@
         { kind: 'store', label: 'Transaction rows' },
       ], edges: ['', '', '', ''], branches: [
         { kind: 'good', label: 'ImportResult: imported' },
-        { kind: 'warn', label: 'ImportResult: skipped / errors (stake, moneda sin security, no completed)' },
+        { kind: 'warn', label: 'ImportResult: skipped / errors (send, receive, stake, moneda sin security, no completed)' },
       ] }],
-      relationships: ['Misma tabla Transaction y mismo patrón de dedupe que Import (Trade Republic) — el conector reemplaza al CSV como fuente', 'Introduce Broker como concepto nuevo en Transaction y CashBalance — toda otra feature que lea esas tablas (Investments, Import) queda scopeada por broker además de por usuario', 'send hacia MetaMask conecta con External Wallets: baja unidades de Revolut X sin generar P&L, y guarda el costo base para el día que las wallets tengan ledger propio (Phase 2 de External Wallets)'],
+      relationships: ['Misma tabla Transaction y mismo patrón de dedupe que Import (Trade Republic) — el conector reemplaza al CSV como fuente, reusando ImportSource/ImportFingerprint', 'Introduce Broker como concepto nuevo en Transaction y CashBalance — toda otra feature que lea esas tablas (Investments, Import) queda scopeada por broker además de por usuario', 'QuoteCurrency en Security es la base para la futura feature de multi-currency — ver .ai/ideas.md para el split Security/Listing parqueado', 'send hacia MetaMask queda fuera de v1 (va a errors) — se conecta con External Wallets Phase 2 el día que se construya'],
       questions: ['Fee en sells: confirmar con una venta real si viene en EUR (destination) o en la cripto (source) — el historial actual solo tiene compras', 'v2 (Babylon lee Revolut X por su cuenta, con API key en un job diario) queda fuera de esta spec'],
     },
     {
