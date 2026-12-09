@@ -21,4 +21,16 @@ public class ImportTool
 
         return csvImportService.ImportTradeRepublicCsv(user.GetUserId(), csvContent);
     }
+
+    [McpServerTool(Name = "import_revolut_x_transactions", ReadOnly = false, Idempotent = true)]
+    [Description("Imports Revolut X crypto transactions for the signed-in Babylon user. Pass transactionsJson as a JSON array of revx_get_transaction detail objects (not revx_get_transactions' summary list - that one lacks the fee). Re-importing the same transactions is safe - already-imported ids are skipped. A transaction that comes back reverted deletes the matching previously-imported one.")]
+    public static Task<ImportResult> ImportRevolutXTransactions(ClaimsPrincipal? user, IRevolutXImportService revolutXImportService, string transactionsJson)
+    {
+        if (user?.Identity?.IsAuthenticated != true)
+        {
+            throw new UnauthorizedAccessException("Not authenticated");
+        }
+
+        return revolutXImportService.ImportRevolutXTransactions(user.GetUserId(), transactionsJson);
+    }
 }

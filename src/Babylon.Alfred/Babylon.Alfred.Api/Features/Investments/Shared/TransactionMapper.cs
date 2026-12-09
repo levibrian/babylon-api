@@ -26,7 +26,11 @@ public static class TransactionMapper
             Tax = transaction.Tax,
             TransactionType = transaction.TransactionType,
             RealizedPnL = transaction.RealizedPnL,
-            RealizedPnLPct = transaction.RealizedPnLPct
+            RealizedPnLPct = transaction.RealizedPnLPct,
+            Broker = transaction.Broker,
+            // "RevolutX" mirrors Import.Services.RevolutXTransactionParser.Source - not referenced
+            // directly, Features must not depend on each other (architecture.md).
+            ExternalId = transaction.ImportSource == "RevolutX" ? transaction.ImportFingerprint : null
         };
     }
 

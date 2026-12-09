@@ -77,7 +77,7 @@ public class TransactionService(
         }
 
         // Update cash balance
-        await cashBalanceService.ProcessTransactionAsync(userId, result.TransactionType, result.TotalAmount);
+        await cashBalanceService.ProcessTransactionAsync(userId, result.TransactionType, result.TotalAmount, result.Broker);
 
         logger.LogOperationSuccess("CreateTransaction", new { TransactionId = result.Id, Ticker = request.Ticker });
         return result;
@@ -131,7 +131,7 @@ public class TransactionService(
         // Update cash balance for each transaction
         foreach (var transaction in createdTransactions)
         {
-            await cashBalanceService.ProcessTransactionAsync(userId, transaction.TransactionType, transaction.TotalAmount);
+            await cashBalanceService.ProcessTransactionAsync(userId, transaction.TransactionType, transaction.TotalAmount, transaction.Broker);
         }
 
         logger.LogOperationSuccess("CreateBulkTransactions", new { createdTransactions.Count });
@@ -174,6 +174,7 @@ public class TransactionService(
         // Store original values for cash balance reversal and PnL recalculation
         var originalType = existingTransaction.TransactionType;
         var originalAmount = existingTransaction.TotalAmount;
+        var originalBroker = existingTransaction.Broker;
         var originalSecurityId = existingTransaction.SecurityId;
 
         // Determine effective transaction type for validation (use request value if provided, otherwise existing)
@@ -217,8 +218,8 @@ public class TransactionService(
         }
 
         // Revert old cash impact and apply new one
-        await cashBalanceService.RevertTransactionAsync(userId, originalType, originalAmount);
-        await cashBalanceService.ProcessTransactionAsync(userId, updatedTransaction.TransactionType, updatedTransaction.TotalAmount);
+        await cashBalanceService.RevertTransactionAsync(userId, originalType, originalAmount, originalBroker);
+        await cashBalanceService.ProcessTransactionAsync(userId, updatedTransaction.TransactionType, updatedTransaction.TotalAmount, updatedTransaction.Broker);
 
         logger.LogOperationSuccess("UpdateTransaction", new { TransactionId = transactionId, UserId = userId });
         return TransactionMapper.ToDto(updatedTransaction);
@@ -249,14 +250,16 @@ public class TransactionService(
         }
 
         // Revert cash impact
-        await cashBalanceService.RevertTransactionAsync(userId, deletedTransaction.TransactionType, deletedTransaction.TotalAmount);
+        await cashBalanceService.RevertTransactionAsync(userId, deletedTransaction.TransactionType, deletedTransaction.TotalAmount, deletedTransaction.Broker);
 
         logger.LogOperationSuccess("DeleteTransaction", new { TransactionId = transactionId, UserId = userId });
     }
 
     private static Transaction CreateTransactionEntity(Guid userId, CreateTransactionRequest request, Guid securityId)
     {
-        var transactionDate = request.Date?.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc) ?? DateTime.UtcNow;
+        var transactionDate = request.Timestamp
+            ?? request.Date?.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)
+            ?? DateTime.UtcNow;
         var sharePrice = request.TransactionType == TransactionType.Dividend
             ? DividendCalculator.CalculateSharePriceForDividend(request)
             : request.SharePrice;
@@ -276,7 +279,8 @@ public class TransactionService(
             Tax = request.Tax,
             UserId = userId,
             ImportSource = request.ImportSource,
-            ImportFingerprint = request.ImportFingerprint
+            ImportFingerprint = request.ImportFingerprint,
+            Broker = request.Broker ?? SupportedBrokers.TradeRepublic
         };
     }
 

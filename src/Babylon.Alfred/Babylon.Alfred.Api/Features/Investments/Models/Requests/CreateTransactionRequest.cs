@@ -17,4 +17,8 @@ public record CreateTransactionRequest
 
     public string? ImportSource { get; init; }
     public string? ImportFingerprint { get; init; }
+    public string? Broker { get; init; }
+
+    /// <summary>Full UTC timestamp, used instead of Date when the time of day matters (e.g. several same-day imports).</summary>
+    public DateTime? Timestamp { get; init; }
 }

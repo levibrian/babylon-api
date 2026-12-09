@@ -17,6 +17,7 @@ public class SecurityConfiguration : IEntityTypeConfiguration<Security>
             .IsRequired()
             .HasConversion<int>();
         entity.Property(e => e.Currency).HasMaxLength(10);
+        entity.Property(e => e.QuoteCurrency).HasMaxLength(10);
         entity.Property(e => e.Exchange).HasMaxLength(50);
         entity.Property(e => e.Sector).HasMaxLength(100);
         entity.Property(e => e.Industry).HasMaxLength(150);

@@ -17,7 +17,19 @@ public class CashToolTests
 
         await CashTool.SetCashBalance(user, cashBalanceService.Object, 0m);
 
-        cashBalanceService.Verify(x => x.UpdateManualBalanceAsync(userId, 0m), Times.Once);
+        cashBalanceService.Verify(x => x.UpdateManualBalanceAsync(userId, 0m, "Trade Republic"), Times.Once);
+    }
+
+    [Fact]
+    public async Task SetCashBalance_WithBroker_PassesBrokerThrough()
+    {
+        var userId = Guid.NewGuid();
+        var user = Principal(userId);
+        var cashBalanceService = new Mock<ICashBalanceService>();
+
+        await CashTool.SetCashBalance(user, cashBalanceService.Object, 100m, "Revolut X");
+
+        cashBalanceService.Verify(x => x.UpdateManualBalanceAsync(userId, 100m, "Revolut X"), Times.Once);
     }
 
     [Fact]

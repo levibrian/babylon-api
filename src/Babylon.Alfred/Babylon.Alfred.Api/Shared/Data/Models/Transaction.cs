@@ -14,6 +14,7 @@ public class Transaction
     public decimal SharePrice { get; set; }
     public decimal Fees { get; set; }
     public decimal Tax { get; set; } = 0;
+    public string Broker { get; set; } = "Trade Republic";
 
     // Foreign key - required
     public Guid? UserId { get; set; }

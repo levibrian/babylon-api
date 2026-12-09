@@ -134,6 +134,7 @@ Para el dashboard: Fase 3 agrega exposición por moneda en `get_portfolio`.
 _Pendiente: la escribe el agente de babylon-api. Abajo, insumos de la review de producto para que valide o descarte; no son decisiones tomadas._
 
 - Hoy `Transaction` no tiene moneda; `Security.Currency` y `MarketPrice.Currency` existen y no se leen en ningún cálculo (`PortfolioService` / `PortfolioCalculator`).
+- **Ya existe (Revolut X Fase C, 2026-12-08):** `Security.QuoteCurrency` (null = EUR, se setea solo desde Yahoo) e `IFxRateClient`/`FrankfurterFxClient` en `Infrastructure/Fx/` (Frankfurter v1 `api.frankfurter.app`, tasa del día, devuelve `null` si falla). `PortfolioService` ya convierte el precio de mercado a EUR cuando `QuoteCurrency != EUR`. La Fase 0 y parte de la Fase 1 arrancan de acá: reusar ese cliente (pasarlo a v2 con `providers=ecb` y fecha) en vez de crear otro, y aclarar qué queda de `Security.Currency`/`MarketPrice.Currency` frente a `QuoteCurrency`.
 - Idea de modelo: tabla de tasas `(Date, Base, Quote, Rate, Source)` en convención ECB (1 EUR = X), y en `Transaction` `Currency`, `FxRateToEur`, `FxRateSource`, `FxRateStatus`, `FxRateDate`. Migración nullable → backfill EUR/1 → NOT NULL.
 - Idea de componentes: proveedor de tasas detrás de interfaz en `Infrastructure/` (IHttpClientFactory), un único conversor, y un job en el Worker L-V 16:30 CET que guarda tasas y finaliza transacciones no finales.
 - `RealizedPnlBackfillJob` y `PortfolioCalculator` (lotes, `ProcessSellTransactionFIFO`) son los puntos donde entra la tasa.

@@ -11,6 +11,12 @@ public class PortfolioPositionDto
     public decimal TotalShares { get; set; }
     public decimal AverageSharePrice { get; set; }
 
+    /// <summary>
+    /// Broker-sourced shares/invested/marketValue breakdown (Trade Republic, Revolut X, ...).
+    /// Self-custody wallet holdings are not broken out here — see WalletsMarketValue on PortfolioResponse.
+    /// </summary>
+    public List<PositionBrokerBreakdownDto> Brokers { get; set; } = [];
+
     // Security metadata
     public string? Sector { get; set; }
     public string? Industry { get; set; }

@@ -95,7 +95,7 @@ public class PortfolioSnapshotService(
     private async Task<PortfolioSnapshot?> CreateSnapshotForUserAsync(Guid userId)
     {
         // Get cash balance
-        var cashBalance = await cashBalanceRepository.GetByUserIdAsync(userId);
+        var cashBalance = await cashBalanceRepository.GetByUserIdAsync(userId, "Trade Republic");
         var cashAmount = cashBalance?.Amount ?? 0m;
 
         // Get all transactions for the user

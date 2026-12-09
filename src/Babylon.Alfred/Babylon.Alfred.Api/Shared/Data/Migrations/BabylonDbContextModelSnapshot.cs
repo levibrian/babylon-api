@@ -68,6 +68,10 @@ namespace Babylon.Alfred.Api.Shared.Data.Migrations
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Broker")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
                     b.Property<decimal>("Amount")
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
@@ -78,7 +82,7 @@ namespace Babylon.Alfred.Api.Shared.Data.Migrations
                     b.Property<int>("LastUpdatedSource")
                         .HasColumnType("integer");
 
-                    b.HasKey("UserId");
+                    b.HasKey("UserId", "Broker");
 
                     b.ToTable("cash_balances", (string)null);
                 });
@@ -323,6 +327,10 @@ namespace Babylon.Alfred.Api.Shared.Data.Migrations
                     b.Property<decimal?>("MarketCap")
                         .HasColumnType("decimal(20,2)");
 
+                    b.Property<string>("QuoteCurrency")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
                     b.Property<string>("Sector")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
@@ -355,6 +363,11 @@ namespace Babylon.Alfred.Api.Shared.Data.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Broker")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -477,8 +490,8 @@ namespace Babylon.Alfred.Api.Shared.Data.Migrations
             modelBuilder.Entity("Babylon.Alfred.Api.Shared.Data.Models.CashBalance", b =>
                 {
                     b.HasOne("Babylon.Alfred.Api.Shared.Data.Models.User", "User")
-                        .WithOne("CashBalance")
-                        .HasForeignKey("Babylon.Alfred.Api.Shared.Data.Models.CashBalance", "UserId")
+                        .WithMany("CashBalances")
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -586,7 +599,7 @@ namespace Babylon.Alfred.Api.Shared.Data.Migrations
 
             modelBuilder.Entity("Babylon.Alfred.Api.Shared.Data.Models.User", b =>
                 {
-                    b.Navigation("CashBalance");
+                    b.Navigation("CashBalances");
 
                     b.Navigation("InvestorProfile");
 

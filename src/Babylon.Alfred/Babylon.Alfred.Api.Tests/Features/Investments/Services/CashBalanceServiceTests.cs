@@ -24,7 +24,7 @@ public class CashBalanceServiceTests
         var userId = Guid.NewGuid();
         var cashBalance = new CashBalance { UserId = userId, Amount = 1000.50m };
         autoMocker.GetMock<ICashBalanceRepository>()
-            .Setup(x => x.GetByUserIdAsync(userId))
+            .Setup(x => x.GetByUserIdAsync(userId, "Trade Republic"))
             .ReturnsAsync(cashBalance);
 
         // Act
@@ -40,7 +40,7 @@ public class CashBalanceServiceTests
         // Arrange
         var userId = Guid.NewGuid();
         autoMocker.GetMock<ICashBalanceRepository>()
-            .Setup(x => x.GetByUserIdAsync(userId))
+            .Setup(x => x.GetByUserIdAsync(userId, "Trade Republic"))
             .ReturnsAsync((CashBalance?)null);
 
         // Act
@@ -68,6 +68,53 @@ public class CashBalanceServiceTests
     }
 
     [Fact]
+    public async Task UpdateManualBalanceAsync_WithBroker_ShouldUpdateThatBrokersRow()
+    {
+        // Arrange
+        var userId = Guid.NewGuid();
+        var newAmount = 500m;
+
+        // Act
+        await sut.UpdateManualBalanceAsync(userId, newAmount, "Revolut X");
+
+        // Assert
+        autoMocker.GetMock<ICashBalanceRepository>().Verify(x => x.AddOrUpdateAsync(It.Is<CashBalance>(c =>
+            c.UserId == userId &&
+            c.Broker == "Revolut X" &&
+            c.Amount == newAmount)), Times.Once);
+    }
+
+    [Fact]
+    public async Task GetBalanceAsync_WithoutBrokerArg_ShouldDefaultToTradeRepublic()
+    {
+        // Arrange
+        var userId = Guid.NewGuid();
+        autoMocker.GetMock<ICashBalanceRepository>()
+            .Setup(x => x.GetByUserIdAsync(userId, "Trade Republic"))
+            .ReturnsAsync(new CashBalance { UserId = userId, Broker = "Trade Republic", Amount = 42m });
+
+        // Act
+        var result = await sut.GetBalanceAsync(userId);
+
+        // Assert
+        result.Should().Be(42m);
+    }
+
+    [Fact]
+    public async Task UpdateManualBalanceAsync_WithUnknownBroker_ShouldThrowArgumentException()
+    {
+        // Arrange
+        var userId = Guid.NewGuid();
+
+        // Act
+        Func<Task> act = async () => await sut.UpdateManualBalanceAsync(userId, 100m, "Revolut-X");
+
+        // Assert
+        await act.Should().ThrowAsync<ArgumentException>()
+            .WithMessage("*Unsupported broker*");
+    }
+
+    [Fact]
     public async Task UpdateManualBalanceAsync_WithNegativeAmount_ShouldThrowArgumentException()
     {
         // Arrange
@@ -92,11 +139,11 @@ public class CashBalanceServiceTests
         // Arrange
         var userId = Guid.NewGuid();
         autoMocker.GetMock<ICashBalanceRepository>()
-            .Setup(x => x.GetByUserIdAsync(userId))
+            .Setup(x => x.GetByUserIdAsync(userId, "Trade Republic"))
             .ReturnsAsync(new CashBalance { UserId = userId, Amount = initial });
 
         // Act
-        await sut.ProcessTransactionAsync(userId, type, amount);
+        await sut.ProcessTransactionAsync(userId, type, amount, "Trade Republic");
 
         // Assert
         autoMocker.GetMock<ICashBalanceRepository>().Verify(x => x.AddOrUpdateAsync(It.Is<CashBalance>(c =>
@@ -115,11 +162,11 @@ public class CashBalanceServiceTests
         // Arrange
         var userId = Guid.NewGuid();
         autoMocker.GetMock<ICashBalanceRepository>()
-            .Setup(x => x.GetByUserIdAsync(userId))
+            .Setup(x => x.GetByUserIdAsync(userId, "Trade Republic"))
             .ReturnsAsync(new CashBalance { UserId = userId, Amount = initial });
 
         // Act
-        await sut.RevertTransactionAsync(userId, type, amount);
+        await sut.RevertTransactionAsync(userId, type, amount, "Trade Republic");
 
         // Assert
         autoMocker.GetMock<ICashBalanceRepository>().Verify(x => x.AddOrUpdateAsync(It.Is<CashBalance>(c =>

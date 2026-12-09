@@ -205,5 +205,11 @@ public class TransactionRepository(BabylonDbContext context, ILogger<Transaction
 
         return existing.ToHashSet();
     }
+
+    public async Task<Transaction?> GetByImportFingerprintAsync(Guid userId, string fingerprint)
+    {
+        return await context.Transactions
+            .FirstOrDefaultAsync(t => t.UserId == userId && t.ImportFingerprint == fingerprint);
+    }
 }
 
