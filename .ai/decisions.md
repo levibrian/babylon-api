@@ -15,6 +15,7 @@ Every feature must serve this sentence. If it doesn't, it goes to `ideas.md`.
 | Agent | Amend `CLAUDE.md` in this repo. Babylon-only. Short plan → approval → build. Pushes back once on off-north-star ideas, then defers. |
 | Isolation | Start sessions with `scripts/claude.sh` (project/local settings only, no MCP connectors, no auto-memory). Nothing in `~/.claude`. |
 | Planning | One markdown file per initiative in `.ai/planning/`, plus `decisions.md` and `ideas.md`. |
+| Feature docs (ways of working, 2026-12-09) | Each feature is one file in `.ai/planning/<feature>.md` following `_template.md`, with 4 sections that drill down from business to tech: **1 Negocio** (Brian: problem, why now, expected result, north-star link, scope, priority; gate: worth it?), **2 Producto** (Brian + product Claude: concepts, numbered rules R1…, flows, MCP contract, phases with done-when, acceptance criteria `AC-<CODE>-n` with concrete numbers, dated decisions; gate: Definition of Ready = no open questions, every rule covered by an AC, every phase has done-when), **3 Tech** (written by the babylon-api agent from section 2: data model, services, payloads, AC→test plan, risks, PR order; gate: Brian approves), **4 Estado** (phase, status, PR). Once built, current rules move to `.ai/features/<feature>.md` (as-built) and the planning file stays as history. The product thread only writes under `.ai/`; code is the agent's. The Product Hub artifact mirrors these files and is the product source of truth for tracking. |
 | Repo | Private. |
 | Targets | `AllocationStrategy.TargetPercentage` is the single source of truth. Recurring schedules are the contribution plan only. |
 | Rebalancing | € buy/sell per position, computed in the backend (`decimal`, deterministic). LLMs never do the math. |
@@ -45,6 +46,7 @@ Every feature must serve this sentence. If it doesn't, it goes to `ideas.md`.
 |---|---|
 | Separate personal-planning repo | One project; more to maintain. |
 | plan + stories + HTML (work-style) | Three files drift without enforcement tooling. |
+| Three files per feature (business/product/tech) | Same drift risk; one file with three sections keeps the drill-down without it (2026-12-09). |
 | `feature.html` | Noisy diffs, needs a template. Markdown renders everywhere. |
 | Targets derived from recurring amounts | Targets shift silently when contributions pause or change. |
 | LLM maps the CSV columns | Non-deterministic money data. |
