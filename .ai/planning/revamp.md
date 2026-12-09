@@ -85,7 +85,7 @@ Order: 4a ∥ 4b ∥ 6 → 6b → (4c ∥ 4d ∥ 7) → 7b → 5 → 8. **Roadma
 - Does ChatGPT honour MCP server instructions? Fallback: resource / `get_context` tool. (step 7)
 - Before promoting any rule to structured data: define its inputs, output and precedence vs rebalancing. (after step 8)
 - Phase 1 → Phase 2 wallet tool/endpoint naming: does Phase 2 replace `get_wallet_value`/`.../value`, or does value stay a simpler surface alongside reconciliation? (step 9)
-- Restrict MCP OAuth Dynamic Client Registration to Brian's email, or accept that any Google account can self-register? (found 2026-12-09, see Bugs fixed)
 
 ## Closed questions
 - Add Client ID Metadata Documents? — **Skipped** (2026-10-21). See `../decisions.md` rejected alternatives.
+- Restrict MCP OAuth Dynamic Client Registration to Brian's email? — **No, by design** (2026-12-09). Any Google account self-registering is intended, not a gap; matches "MCP auth" in `../decisions.md`.
