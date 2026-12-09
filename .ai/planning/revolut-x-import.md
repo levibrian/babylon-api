@@ -108,6 +108,8 @@ _Con fixtures sintéticos (el repo es público). La verificación contra los sal
 - **H4 · Transferencias sin modelo.** ✓ Resuelto: van a `errors` en v1.
 - **H5 · Implementación no encontrada.** ✓ Ya está en `main` (4 commits del 08/12).
 
+- **H6 · Cash fantasma en Revolut X (latente, para el agente).** Con R9, el cash de Revolut X tiene que quedar en 0, pero `TransactionService` llama a `CashBalanceService.ProcessTransactionAsync`/`RevertTransactionAsync` con `broker = "Revolut X"`. La compra no hace daño (`Math.Max(0, …)`), pero un `reverted` de una compra suma `source.amount` al cash de Revolut X y una venta suma lo cobrado, y los dos inflan `cashAmount` y la base de asignación. Hoy no pasó (cash de Revolut X = 0 al 09/12). Fix sugerido: que los movimientos de Revolut X no toquen cash. AC nuevo: **AC-RVX-10** · después de importar una compra, revertirla e importar una venta, el cash de Revolut X sigue en 0.
+
 **Gate → Definition of Ready:** cumplido a posteriori (2026-12-09).
 
 ### Preguntas abiertas
