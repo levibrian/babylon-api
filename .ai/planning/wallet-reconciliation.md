@@ -1,6 +1,6 @@
 # External Wallets (WAL)
 
-2026-11-06 · @Brian · **Estado:** Fase 1 hecha (2026-12-06/07). Fase 2 redefinida el 2026-12-09 (transferencias, sin P&L). Review final del 2026-12-11: faltan H14–H16.
+2026-11-06 · @Brian · **Estado:** Fase 1 hecha (2026-12-06/07). Fase 2 redefinida el 2026-12-09 (transferencias, sin P&L). Review final del 2026-12-11 cerrada: Ready.
 
 > Formato: `_template.md`. Niveles: 1 Negocio → 2 Producto → 3 Tech → 4 Estado. As-built de la Fase 1: `../features/external-wallets.md`.
 
@@ -12,7 +12,7 @@
 - **Por qué ahora:** Fase 1 (hecha): sin el valor de las wallets, los % ignoraban ~€2.800. Fase 2: hoy una transferencia Revolut X → MetaMask se cuenta dos veces (sigue en Revolut X en Babylon y además aparece en la wallet).
 - **Resultado esperado:** `get_portfolio` muestra, para cada moneda, la cantidad y el valor reales de MetaMask, y una transferencia Revolut X → MetaMask mueve la crypto sin duplicarla.
 - **North star:** "one place for all my holdings across brokers".
-- **Entra:** wallets por dirección y cadena (ETH, BTC, SOL y sus tokens, como LINK), cantidad y valor en vivo, transferencias entre Revolut X y las wallets en los dos sentidos. **No entra:** P&L o costo de MetaMask, reconstruir el historial, sync programado, otras cadenas, moneda configurable por usuario (va con Multi-currency).
+- **Entra:** wallets por dirección y cadena (cualquier cadena y sus tokens), cantidad y valor en vivo, transferencias entre Revolut X y las wallets en los dos sentidos. **No entra:** P&L o costo de MetaMask, reconstruir el historial, sync programado, moneda configurable por usuario (va con Multi-currency).
 - **Prioridad:** Fase 1 alta (hecha). Fase 2 media: hace falta antes de la primera transferencia Revolut X → MetaMask.
 
 **Gate → ¿vale la pena?** Sí (2026-11-06)
@@ -57,6 +57,9 @@
 11. **R11 · Venta de un lote pendiente.** Si se vende antes de tener costo, esa venta queda con P&L realizado pendiente, no en 0. Se completa al cargar el costo.
 12. **R12 · Aviso.** `get_portfolio` indica qué posiciones tienen lotes con costo pendiente.
 13. **R13 · Tokens.** Una wallet lee todas las monedas que Babylon sigue y que pueden llegarle, no solo la nativa de su cadena: por ejemplo LINK (ERC-20) en una wallet de Ethereum. Así una transferencia de un token no hace desaparecer las unidades.
+14. **R14 · Envío a un tercero.** Si el usuario dice que la dirección no es suya, el envío es una venta: sale de Revolut X por FIFO con P&L realizado al precio de mercado del momento del envío. La comisión de red sigue R6. Babylon lo informa.
+15. **R15 · Llegada desde afuera.** Un `receive` en Revolut X desde una dirección no registrada entra como lote con costo pendiente (R9–R12) y se informa.
+16. **R16 · Cualquier cadena.** Babylon acepta wallets de cualquier cadena. Si todavía no sabe leer la red de un envío, la propuesta de R7 lo dice y las unidades quedan en Revolut X hasta que esa red esté soportada; nunca desaparecen.
 
 ### Contrato con los clientes
 
@@ -75,7 +78,7 @@
 | Fase | Entrega | Hecho cuando |
 | --- | --- | --- |
 | 1 · Valor (hecha) | R1–R4 | `get_portfolio` muestra el valor en vivo de las 3 wallets, sin transacciones |
-| 2 · Transferencias | R5–R13 | Después de una transferencia real en cada sentido (incluido un token), el total de esa moneda en `get_portfolio` coincide con Revolut X + cadena, sin duplicar ni perder unidades |
+| 2 · Transferencias | R5–R16 | Después de una transferencia real en cada sentido (incluido un token), el total de esa moneda en `get_portfolio` coincide con Revolut X + cadena, sin duplicar ni perder unidades |
 
 ### Criterios de aceptación
 
@@ -94,6 +97,9 @@ Fase 2
 - [ ] **AC-WAL-8** · Se carga €300 como costo de esos 0,005 BTC → invertido €800, sin marca de pendiente. *(R10)*
 - [ ] **AC-WAL-9** · Si se venden 0,015 BTC antes de cargar el costo, la parte de los 0,005 queda con P&L realizado pendiente, no en 0. *(R11)*
 - [ ] **AC-WAL-10** · Revolut X tiene 10 LINK y la wallet de Ethereum tiene 0 LINK. Se envían 4 LINK a la wallet → Revolut X queda con 6 LINK, la cadena muestra 4 LINK y LINK-EUR suma 10. *(R5, R13)*
+- [ ] **AC-WAL-11** · Revolut X tiene 1 ETH con costo €2.000 y envía 0,5 ETH a una dirección nueva; el usuario dice que no es suya; ETH a €3.000 → Revolut X queda con 0,5 ETH y costo €1.000, P&L realizado +€500. *(R14)*
+- [ ] **AC-WAL-12** · Llegan 0,1 SOL a Revolut X desde una dirección no registrada → Revolut X suma 0,1 SOL con costo pendiente y la posición queda marcada. *(R15)*
+- [ ] **AC-WAL-13** · Un envío de HYPE por una red que Babylon todavía no lee → la propuesta lo dice, Revolut X no cambia y el HYPE no desaparece. *(R16)*
 
 ### Decisiones
 
@@ -110,6 +116,9 @@ Fase 2
 | 2026-12-09 | Vuelta MetaMask → Revolut X con costo pendiente, cargable a mano | Así lo resuelven Coinbase, Koinly y CoinTracker; el precio del momento inventaría ganancias o pérdidas (H7) |
 | 2026-12-11 | Destino desconocido: Babylon propone la wallet ya armada y el usuario confirma con un sí o no | Seamless (el usuario no escribe nada) pero siempre en control: nunca se agrega ni quita una wallet sin confirmación (Brian) |
 | 2026-12-11 | Los tokens entran en la Fase 2 | Si no, una transferencia de LINK o HYPE desaparece de Babylon (H9) |
+| 2026-12-11 | Envío a un tercero = venta, con P&L a precio de mercado | Es una salida; en España, pagar o regalar con crypto tributa como venta (Brian, H14) |
+| 2026-12-11 | Llegada desde una dirección desconocida = costo pendiente | Mismo criterio que la vuelta desde una wallet propia (H15) |
+| 2026-12-11 | Cualquier cadena, lectores por familia sumados a demanda | No limitar al usuario; EVM es un solo lector (Brian, H16) |
 
 ### Hallazgos de la review (2026-12-09)
 
@@ -129,15 +138,15 @@ Fase 2
 
 ### Review final (2026-12-11)
 
-- **H14 · El "no" de R7.** Si el usuario dice que la dirección no es suya (le pagó a alguien, la mandó a otro exchange), las unidades igual salieron de Revolut X. Con "nada cambia", Babylon mostraría para siempre crypto que ya no está. Propuesta: con un no, el envío sale de Revolut X como salida externa (consume FIFO) y se informa. ⚑ Decide Brian: ¿con P&L realizado a precio de mercado (en España, regalar o pagar con crypto tributa como venta) o sin P&L?
-- **H15 · `receive` desde una dirección desconocida.** R9 solo cubre lo que llega desde una wallet registrada. Lo que llega de otro lado (otro exchange, un tercero) hoy va a `errors`, y Babylon muestra menos de lo que hay en Revolut X. Propuesta: entra igual como lote con costo pendiente y se informa. ⚑ Confirmar.
-- **H16 · HYPE y "otras cadenas".** El alcance dice que no entran otras cadenas, pero leer HYPE en una wallet probablemente exige Hyperliquid (H12). ⚑ Confirmar que Hyperliquid entra si Tech confirma que es la red.
+- **H14 · El "no" de R7.** ✓ Resuelto 2026-12-11 (Brian): con un no, el envío es una venta: sale de Revolut X por FIFO con P&L realizado a precio de mercado del momento del envío, y se informa (R7, R14).
+- **H15 · `receive` desde una dirección desconocida.** ✓ Resuelto 2026-12-11: entra como lote con costo pendiente y se informa (R15).
+- **H16 · Cualquier cadena.** ✓ Resuelto 2026-12-11 (Brian): entra cualquier cadena. Cada familia de cadenas necesita su propio lector (dirección, API y tokens distintos): EVM (Ethereum, Arbitrum, Base, Polygon, HyperEVM…) comparte uno solo y sumar una red es configuración; Bitcoin, Solana y Hyperliquid (HyperCore) tienen cada una el suyo. Se suman a demanda (R16). Tech evalúa si conviene un agregador multi-cadena con API key en lugar de lectores propios.
 - **H17 · ¿Dónde vive el "no"?** Para no volver a proponer una dirección rechazada (R7), Babylon tiene que guardarla. Tech lo resuelve (por ejemplo, la wallet guardada como "ignorada").
 - **H18 · Cargar el costo de qué.** R10 dice "lote", pero el usuario no ve lotes. Propuesta: el costo se carga por transacción de `receive` (la que `get_transactions` marca como pendiente). Tool: `set_pending_cost(transactionId, costEur)`.
 - **H19 · Envío revertido.** Revolut X puede revertir un `send`; el import ya borra lo revertido, así que las unidades vuelven a Revolut X. Tech agrega un test.
 - **H20 · IRPF.** Las ventas con P&L pendiente (R11) dejan incompleto el cálculo fiscal de ese año. La feature IRPF tiene que avisar cuando haya pendientes.
 
-**Gate → Definition of Ready:** pendiente de H14–H16 (H10, H12, H17 y H19 son de Tech).
+**Gate → Definition of Ready:** cumplida (2026-12-11). Verificaciones de Tech: H10, H12, H17, H19.
 
 ---
 
@@ -160,4 +169,4 @@ Fase 2
 | Fase | Estado | PR |
 | --- | --- | --- |
 | 1 · Valor | Hecha 2026-12-06; fusión en portfolio 2026-12-07 | `e206235`, `98d77b6` |
-| 2 · Transferencias | Producto (H14–H16) | — |
+| 2 · Transferencias | Ready | — |
