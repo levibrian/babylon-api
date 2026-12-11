@@ -121,6 +121,7 @@ Fase 2
 | 2026-12-11 | Llegada desde una dirección desconocida = costo pendiente | Mismo criterio que la vuelta desde una wallet propia (H15) |
 | 2026-12-11 | Cualquier cadena, lectores por familia sumados a demanda | No limitar al usuario; EVM es un solo lector (Brian, H16) |
 | 2026-12-11 | Lectores de cadena propios (EVM, Bitcoin, Solana, HyperCore), sin agregador | Un producto fintech tiene que tener in-house lo más posible; ningún agregador cubre las 4 familias (Brian, H16) |
+| 2026-12-11 | Fase 2 en dos PRs: transferencias primero, lectores nuevos después | Creció bastante; así hay valor antes |
 
 ### Hallazgos de la review (2026-12-09)
 
@@ -160,6 +161,7 @@ Fase 2
 - `TransactionType.Transfer` (salida): consume lotes FIFO del broker de origen sin calcular P&L; `TotalAmount` = 0. No toca cash (Revolut X no tiene cash, ver `revolut-x-import.md` R9).
 - `RevolutXTransactionParser`: el `send` necesita la dirección de destino del detalle del conector para matchear contra `ExternalWallet`. Verificar que `revx_get_transaction` la trae; si no, abrir un hallazgo nuevo.
 - Dedupe con el mismo `ImportFingerprint` que el resto de Revolut X.
+- **Orden de PRs (acordado con Brian, 2026-12-11):** dos PRs. Primero transferencias y costo pendiente (R5–R12, R14, R15), con los lectores de hoy. Después los lectores nuevos: tokens ERC-20/SPL, redes EVM extra e HyperCore (R13, R16). Así hay valor antes.
 - Costo pendiente: un lote con costo nulo (no 0). `PortfolioCalculator` lo excluye de invertido y P&L pero lo cuenta en unidades; una venta que lo consume deja el P&L realizado nulo para esa parte. El `RealizedPnlBackfillJob` puede completarlo al cargar el costo.
 
 **Gate → Tech aprobada** (pendiente)
