@@ -1,6 +1,6 @@
 # External Wallets (WAL)
 
-2026-11-06 · @Brian · **Estado:** Fase 1 hecha (2026-12-06/07). Fase 2 redefinida el 2026-12-09 (transferencias, sin P&L). Ready.
+2026-11-06 · @Brian · **Estado:** Fase 1 hecha (2026-12-06/07). Fase 2 redefinida el 2026-12-09 (transferencias, sin P&L). Falta cerrar H9.
 
 > Formato: `_template.md`. Niveles: 1 Negocio → 2 Producto → 3 Tech → 4 Estado. As-built de la Fase 1: `../features/external-wallets.md`.
 
@@ -116,8 +116,11 @@ Fase 2
 - **H6 · Tokens fuera.** MetaMask solo lee monedas nativas. LINK (ERC-20) o HYPE en MetaMask no se verían. Fuera de alcance hasta que haya un caso real.
 - **H7 · El camino de vuelta (MetaMask → Revolut X).** ✓ Resuelto: entra con costo pendiente y el usuario puede cargarlo (R9–R12). El precio del momento se descartó: mover entre wallets propias no cambia el costo.
 - **H8 · Moneda del valor.** Hoy el valor es en EUR. Que cada usuario elija su moneda va con Multi-currency, no acá.
+- **H9 · Tokens enviados a MetaMask (LINK, HYPE).** Babylon solo lee monedas nativas de la cadena. Si R5 saca de Revolut X un LINK enviado a MetaMask, ese LINK desaparece de Babylon. Propuesta: un `send` de una moneda que la wallet no puede leer sigue yendo a `errors`, así esas unidades quedan en Revolut X y el total no baja. ⚑ Confirmar.
+- **H10 · ¿El `send` trae la dirección de destino?** R5 depende de comparar el destino con las wallets registradas. Todavía no hay ningún `send` real para ver el detalle del conector. Si no la trae, el import pregunta al usuario si fue a una wallet suya. Lo verifica el agente en Tech con la documentación del conector.
+- **H11 · Desfase de tiempo.** Entre que se importa el envío y que la cadena lo confirma puede haber minutos de diferencia (doble conteo o faltante temporal). Se acepta: se corrige solo en el próximo `get_portfolio`.
 
-**Gate → Definition of Ready:** ✓ 2026-12-09. Sin preguntas abiertas; cada regla tiene AC.
+**Gate → Definition of Ready:** pendiente de H9 (H10 lo cierra Tech).
 
 ---
 
@@ -140,4 +143,4 @@ Fase 2
 | Fase | Estado | PR |
 | --- | --- | --- |
 | 1 · Valor | Hecha 2026-12-06; fusión en portfolio 2026-12-07 | `e206235`, `98d77b6` |
-| 2 · Transferencias | Ready (esperando sección 3 Tech) | — |
+| 2 · Transferencias | Producto (H9) | — |
