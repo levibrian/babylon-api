@@ -39,6 +39,7 @@ Every feature must serve this sentence. If it doesn't, it goes to `ideas.md`.
 | MCP auth | OAuth (authorization code + PKCE) only, login via existing Google sign-in. Dynamic Client Registration; strict redirect URI allowlist. Works in Claude Code, claude.ai, Desktop and ChatGPT. |
 | Auth server | Minimal authorization server in the MCP service, confirmed by the spike (~650 lines). Hosted fallback if real-client testing fails: WorkOS AuthKit. |
 | Product principle (2026-12-11) | Seamless first, with 100% transparency, and the user always in control. Babylon prepares everything it can by itself, tells the user everything it did, and asks for the fewest inputs possible (ask for data only when it isn't there). Anything that changes what Babylon tracks (e.g. adding or removing a wallet) is proposed pre-filled and needs the user's yes: never done silently. |
+| In-house first (2026-12-11) | Prefer building integrations in-house over depending on third-party aggregators (a fintech product keeps as much as possible in-house). Wallet chain readers are our own: EVM (all EVM networks + ERC-20), Bitcoin, Solana (+ SPL), HyperCore — public APIs, no keys. Existing price/FX sources (Yahoo, Frankfurter) stay. |
 | Wallet reconciliation phasing | Phase 1 (balance-only market value: chain balance × live price, no ledger) is built. Phase 2 was redefined on 2026-12-09: transfers between Revolut X and registered wallets, no P&L or cost for wallets (no ledger, no drift reconciliation). See `planning/wallet-reconciliation.md`. |
 
 ## Rejected alternatives
