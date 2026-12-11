@@ -1,6 +1,6 @@
 # External Wallets (WAL)
 
-2026-11-06 · @Brian · **Estado:** Fase 1 hecha (2026-12-06/07). Fase 2 redefinida el 2026-12-09 (transferencias, sin P&L). Falta cerrar H9.
+2026-11-06 · @Brian · **Estado:** Fase 1 hecha (2026-12-06/07). Fase 2 redefinida el 2026-12-09 (transferencias, sin P&L). H9 resuelto el 2026-12-11: Ready.
 
 > Formato: `_template.md`. Niveles: 1 Negocio → 2 Producto → 3 Tech → 4 Estado. As-built de la Fase 1: `../features/external-wallets.md`.
 
@@ -12,7 +12,7 @@
 - **Por qué ahora:** Fase 1 (hecha): sin el valor de las wallets, los % ignoraban ~€2.800. Fase 2: hoy una transferencia Revolut X → MetaMask se cuenta dos veces (sigue en Revolut X en Babylon y además aparece en la wallet).
 - **Resultado esperado:** `get_portfolio` muestra, para cada moneda, la cantidad y el valor reales de MetaMask, y una transferencia Revolut X → MetaMask mueve la crypto sin duplicarla.
 - **North star:** "one place for all my holdings across brokers".
-- **Entra:** wallets por dirección y cadena (ETH, BTC, SOL nativos), cantidad y valor en vivo, transferencias entre Revolut X y las wallets en los dos sentidos. **No entra:** P&L o costo de MetaMask, reconstruir el historial, tokens (LINK ERC-20, HYPE), sync programado, otras cadenas, moneda configurable por usuario (va con Multi-currency).
+- **Entra:** wallets por dirección y cadena (ETH, BTC, SOL y sus tokens, como LINK), cantidad y valor en vivo, transferencias entre Revolut X y las wallets en los dos sentidos. **No entra:** P&L o costo de MetaMask, reconstruir el historial, sync programado, otras cadenas, moneda configurable por usuario (va con Multi-currency).
 - **Prioridad:** Fase 1 alta (hecha). Fase 2 media: hace falta antes de la primera transferencia Revolut X → MetaMask.
 
 **Gate → ¿vale la pena?** Sí (2026-11-06)
@@ -50,22 +50,24 @@
 
 5. **R5 · Transferencia a una wallet propia.** Un `send` de Revolut X a una dirección registrada con `add_wallet` saca esas unidades de Revolut X: consume sus lotes FIFO, sin P&L realizado. Su costo sale de Babylon junto con las unidades; MetaMask no lo hereda.
 6. **R6 · Comisión de red.** Si la comisión se paga en la misma crypto, también sale de Revolut X, sin P&L.
-7. **R7 · Destino desconocido.** Un `send` a una dirección que no está registrada sigue yendo a `errors`, con el aviso de registrar la wallet primero.
+7. **R7 · Destino desconocido.** Si un `send` va a una dirección que no está registrada, Babylon registra esa wallet solo, con la dirección y la cadena que trae el `send`, aplica R5 y lo informa en la respuesta ("registré la wallet 0x… de Ethereum, de ahí sale el HYPE que mandaste"). El usuario puede quitarla si no es suya. Solo si el `send` no trae la dirección (H10), Babylon se la pide; hasta entonces las unidades siguen en Revolut X.
 8. **R8 · MetaMask sin P&L.** La cantidad y el valor siguen saliendo de la cadena (R1, R2). Babylon no inventa un costo para MetaMask.
 9. **R9 · Vuelta con costo pendiente.** Un `receive` en Revolut X desde una dirección registrada entra como lote con costo pendiente: cuenta en cantidad, valor y %, y queda fuera de invertido y P&L. Babylon nunca le pone un costo por su cuenta (ni el precio del momento).
 10. **R10 · Cargar el costo.** El usuario puede cargar el costo de un lote pendiente cuando lo tenga. Desde ahí el lote cuenta como cualquier otro.
 11. **R11 · Venta de un lote pendiente.** Si se vende antes de tener costo, esa venta queda con P&L realizado pendiente, no en 0. Se completa al cargar el costo.
 12. **R12 · Aviso.** `get_portfolio` indica qué posiciones tienen lotes con costo pendiente.
+13. **R13 · Tokens.** Una wallet lee todas las monedas que Babylon sigue y que pueden llegarle, no solo la nativa de su cadena: por ejemplo LINK (ERC-20) en una wallet de Ethereum. Así una transferencia de un token no hace desaparecer las unidades.
 
 ### Contrato con los clientes
 
 | Tool | Fase 1 (hoy) | Fase 2 |
 | --- | --- | --- |
 | `add_wallet` | Registra dirección + cadena | Sin cambios |
-| `get_wallet_value` | Cantidad y valor por wallet | Sin cambios |
+| `get_wallet_value` | Cantidad y valor por wallet | Incluye tokens (R13) |
 | `get_portfolio` | Valor de wallets fusionado, sin costo | Deja de duplicar lo transferido; marca las posiciones con lotes de costo pendiente |
-| `import_revolut_x_transactions` | `send`/`receive` → `errors` | `send` a wallet registrada → salida; `receive` desde wallet registrada → lote con costo pendiente |
+| `import_revolut_x_transactions` | `send`/`receive` → `errors` | `send` a wallet propia → salida; destino nuevo → registra la wallet y lo informa (R7); `receive` desde wallet registrada → lote con costo pendiente |
 | Tool nueva para cargar el costo | — | Recibe el lote y su costo en EUR |
+| `remove_wallet` (nueva) | — | Quita una wallet registrada por error (H13) |
 | `get_transactions` | — | Aparecen las transferencias, y las de costo pendiente se marcan |
 
 ### Fases
@@ -86,10 +88,11 @@ Fase 1 (verificados en vivo el 2026-12-06/07)
 
 Fase 2
 - [ ] **AC-WAL-4** · Revolut X tiene 0,02 BTC con costo €1.000 y la wallet BTC tiene 0,01 en la cadena. Se envían 0,01 BTC a la wallet con comisión de 0,0001 BTC → Revolut X queda con 0,0099 BTC y costo €495, la cadena muestra 0,02 BTC, BTC-EUR suma 0,0299 BTC, y el P&L realizado es 0. *(R5, R6, R8)*
-- [ ] **AC-WAL-5** · Un `send` a una dirección no registrada va a `errors` y no cambia nada. *(R7)*
+- [ ] **AC-WAL-5** · Un `send` de 0,5 ETH a una dirección no registrada registra esa dirección como wallet de Ethereum, se comporta como AC-WAL-4 y la respuesta del import nombra la wallet registrada. *(R7)*
 - [ ] **AC-WAL-6** · Reimportar la misma transferencia no la aplica dos veces. *(R5)*
 - [ ] **AC-WAL-7** · Revolut X tiene 0,01 BTC con costo €500 y recibe 0,005 BTC desde la wallet registrada, con BTC a €80.000 → Revolut X muestra 0,015 BTC, valor €1.200, invertido €500 y P&L calculado solo sobre los 0,01 con costo; la posición queda marcada con costo pendiente. *(R9, R12)*
 - [ ] **AC-WAL-8** · Se carga €300 como costo de esos 0,005 BTC → invertido €800, sin marca de pendiente. *(R10)*
+- [ ] **AC-WAL-10** · Revolut X tiene 10 LINK y la wallet de Ethereum tiene 0 LINK. Se envían 4 LINK a la wallet → Revolut X queda con 6 LINK, la cadena muestra 4 LINK y LINK-EUR suma 10. *(R5, R13)*
 - [ ] **AC-WAL-9** · Si se venden 0,015 BTC antes de cargar el costo, la parte de los 0,005 queda con P&L realizado pendiente, no en 0. *(R11)*
 
 ### Decisiones
@@ -104,6 +107,8 @@ Fase 2
 | 2026-12-09 | MetaMask sin P&L ni costo: solo cantidad y valor | Un costo de apertura a precio de hoy sería incorrecto y metería errores en los lotes (Brian) |
 | 2026-12-09 | Fase 2 = transferencias Revolut X → MetaMask; fuera la apertura, el ledger de MetaMask y el descuadre | Sigue de la decisión anterior |
 | 2026-12-09 | El costo de lo transferido sale de Babylon con las unidades | MetaMask no tiene dónde guardarlo sin ledger (H2) |
+| 2026-12-11 | Destino desconocido: Babylon registra la wallet solo y lo informa; solo pregunta si falta la dirección | Principio de producto: seamless, con transparencia total y la menor cantidad de inputs (Brian) |
+| 2026-12-11 | Los tokens entran en la Fase 2 | Si no, una transferencia de LINK o HYPE desaparece de Babylon (H9) |
 | 2026-12-09 | Vuelta MetaMask → Revolut X con costo pendiente, cargable a mano | Así lo resuelven Coinbase, Koinly y CoinTracker; el precio del momento inventaría ganancias o pérdidas (H7) |
 
 ### Hallazgos de la review (2026-12-09)
@@ -113,14 +118,16 @@ Fase 2
 - **H3 · Costo de apertura.** ✓ Descartado: no hay apertura (MetaMask sin P&L).
 - **H4 · Valor desde la cadena o el ledger.** ✓ Resuelto: desde la cadena (MetaMask no tiene ledger).
 - **H5 · Una tool o dos.** ✓ Resuelto: sin descuadre no hace falta tool nueva; `get_wallet_value` queda igual.
-- **H6 · Tokens fuera.** MetaMask solo lee monedas nativas. LINK (ERC-20) o HYPE en MetaMask no se verían. Fuera de alcance hasta que haya un caso real.
+- **H6 · Tokens fuera.** ✓ Revertido el 2026-12-11: los tokens entran (R13, ver H9).
 - **H7 · El camino de vuelta (MetaMask → Revolut X).** ✓ Resuelto: entra con costo pendiente y el usuario puede cargarlo (R9–R12). El precio del momento se descartó: mover entre wallets propias no cambia el costo.
 - **H8 · Moneda del valor.** Hoy el valor es en EUR. Que cada usuario elija su moneda va con Multi-currency, no acá.
-- **H9 · Tokens enviados a MetaMask (LINK, HYPE).** Babylon solo lee monedas nativas de la cadena. Si R5 saca de Revolut X un LINK enviado a MetaMask, ese LINK desaparece de Babylon. Propuesta: un `send` de una moneda que la wallet no puede leer sigue yendo a `errors`, así esas unidades quedan en Revolut X y el total no baja. ⚑ Confirmar.
+- **H9 · Tokens enviados a MetaMask (LINK, HYPE).** ✓ Resuelto 2026-12-11 (Brian): Babylon tiene que integrarlos, no dejarlos en errores. La wallet lee los tokens (R13) y un destino desconocido se registra solo y se informa (R7).
 - **H10 · ¿El `send` trae la dirección de destino?** R5 depende de comparar el destino con las wallets registradas. Todavía no hay ningún `send` real para ver el detalle del conector. Si no la trae, el import pregunta al usuario si fue a una wallet suya. Lo verifica el agente en Tech con la documentación del conector.
+- **H12 · ¿Por qué red manda Revolut X el HYPE?** HYPE no es un token de Ethereum: vive en Hyperliquid (HyperCore o HyperEVM). Leer su saldo depende de la red que use Revolut X para los retiros. Lo verifica el agente en Tech; LINK (ERC-20 en Ethereum) usa el mismo RPC que hoy.
+- **H13 · Quitar una wallet.** R7 registra wallets sin preguntar, así que el usuario necesita poder quitar una que no es suya. Hoy no existe `remove_wallet`: entra en el contrato de la Fase 2.
 - **H11 · Desfase de tiempo.** Entre que se importa el envío y que la cadena lo confirma puede haber minutos de diferencia (doble conteo o faltante temporal). Se acepta: se corrige solo en el próximo `get_portfolio`.
 
-**Gate → Definition of Ready:** pendiente de H9 (H10 lo cierra Tech).
+**Gate → Definition of Ready:** cumplida (2026-12-11). H10 y H12 son verificaciones de Tech.
 
 ---
 
@@ -143,4 +150,4 @@ Fase 2
 | Fase | Estado | PR |
 | --- | --- | --- |
 | 1 · Valor | Hecha 2026-12-06; fusión en portfolio 2026-12-07 | `e206235`, `98d77b6` |
-| 2 · Transferencias | Producto (H9) | — |
+| 2 · Transferencias | Ready | — |
