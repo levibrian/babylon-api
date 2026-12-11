@@ -25,13 +25,14 @@
 
 1. **Transferencias Revolut X → MetaMask sin duplicar.** El envío sale de Revolut X en Babylon. MetaMask lo sigue mostrando desde la cadena, como hoy.
 2. **Vuelta MetaMask → Revolut X con "costo pendiente".** Lo que llega a Revolut X cuenta en cantidad, valor y %, pero ese lote no tiene P&L hasta que le cargues el costo a mano. Es lo que hacen Coinbase, Koinly y CoinTracker.
-3. **Nada más.** MetaMask sigue sin P&L ni costo: solo cantidad y valor. Sin descuadre, porque no hay ledger de MetaMask contra el que comparar.
+3. **Wallets nuevas y tokens.** Si mandás a una dirección que Babylon no conoce, te propone integrarla ya armada y vos decís sí o no; si no es tuya, cuenta como venta. Las wallets leen tokens y cualquier cadena, con lectores propios.
+4. **Lo que no cambia.** MetaMask sigue sin P&L ni costo: solo cantidad y valor. Sin descuadre, porque no hay ledger de MetaMask contra el que comparar.
 
 ### Conceptos
 
 | Concepto | Qué es |
 | --- | --- |
-| Wallet | Una dirección en una cadena (ETH, BTC o SOL). MetaMask agrupa 3. Una wallet de hardware sería otra |
+| Wallet | Una dirección en una cadena (cualquiera: EVM, Bitcoin, Solana, HyperCore…). MetaMask agrupa varias. Una wallet de hardware sería otra |
 | Cadena | El saldo real en la blockchain: la fuente de cantidad y valor de una wallet |
 | Ledger | Las transacciones registradas en Babylon. Revolut X y Trade Republic lo tienen; MetaMask no |
 | Transferencia | Mover crypto entre lugares propios. No es compra ni venta |
