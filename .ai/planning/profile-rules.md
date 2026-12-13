@@ -27,7 +27,7 @@
 | --- | --- |
 | Perfil | El markdown que hoy guarda `save_profile`: estrategia, reglas y hechos del usuario |
 | Regla | Una regla del perfil como dato: id, tipo, texto original y parámetros |
-| Tipo | Qué clase de regla es. Accionables: `trim`, `exit`, `dca`, `capacity`, `runway`, `exclusion`, `allocation`. Informativas (solo texto): `screen`, `principle`, `process` |
+| Tipo | Qué clase de regla es. Accionables: `trim`, `exit`, `dca`, `capacity`, `runway`, `exclusion`. Informativas (solo texto): `screen`, `principle`, `process` |
 
 Tipos que usa hoy el Book (schema 1):
 
@@ -39,7 +39,6 @@ Tipos que usa hoy el Book (schema 1):
 | `capacity` | monthly |
 | `runway` | months |
 | `exclusion` | keywords, soft |
-| `allocation` | cls, pct |
 | `screen`, `principle`, `process` | solo texto |
 
 ### Reglas de negocio (borrador)
@@ -59,13 +58,13 @@ Tipos que usa hoy el Book (schema 1):
 
 ### Hallazgos de la review (2026-12-13)
 
-- **H1 · `allocation` duplica los targets.** ⚑ `AllocationStrategy` es la única fuente de los pesos objetivo (`../decisions.md` → Targets). Si el perfil también guarda `allocation (cls, pct)`, hay dos fuentes y se van a desincronizar. Propuesta: `allocation` no entra como regla. El Book lee los pesos de `get_targets`, y por clase de activo cuando existan los objetivos en dos niveles (`../ideas.md`).
+- **H1 · `allocation` duplica los targets.** ✓ Resuelto 2026-12-13 (Brian): una sola fuente de verdad. `allocation` no es un tipo de regla; los pesos objetivo se leen de `get_targets`.
 - **H2 · `dca` y el plan DCA.** ⚑ `dca (cls, monthly)` se pisa con la idea de guardar el plan DCA por activo en Babylon. Propuesta: `dca` queda como regla a nivel clase hasta que exista ese plan; después se revisa.
 - **H3 · Tipo desconocido.** ⚑ Si el LLM manda un tipo que la API no conoce, ¿se rechaza o se guarda como informativo? Propuesta: se guarda como informativo (solo texto) y se avisa. Así no se pierde nada y el usuario sigue en control.
 - **H4 · Ids estables.** Si el Book guarda algo por regla (por ejemplo, un aviso descartado), el id tiene que sobrevivir a un nuevo guardado del perfil. Propuesta: el LLM reusa el id de una regla que no cambió de sentido.
 - **H5 · Evaluar las reglas.** Que la API calcule cuándo dispara una regla (por ejemplo, un `trim` a +50%) es el paso siguiente de "Actionable rules". Queda fuera de esta feature.
 
-**Gate → Definition of Ready:** pendiente (H1–H4, faltan AC y fases).
+**Gate → Definition of Ready:** pendiente (H2–H4, faltan AC y fases).
 
 ---
 
