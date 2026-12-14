@@ -1,6 +1,6 @@
 # Reglas del perfil (PRR)
 
-2026-12-13 · @Brian · **Estado:** Borrador (Negocio aprobado, Producto con preguntas abiertas)
+2026-12-13 · @Brian · **Estado:** Ready (2026-12-14)
 
 > Formato: `_template.md`. Extiende Profiling (as-built en `../features/profiling.md`).
 
@@ -47,6 +47,8 @@ Tipos que usa hoy el Book (schema 1):
 3. **R3 · La API valida el formato.** Cada regla tiene id, tipo y texto. Un tipo conocido con parámetros faltantes o inválidos rechaza el guardado entero, con un error que dice qué regla y qué campo.
 4. **R4 · `get_profile` devuelve las reglas** junto al markdown y la fecha de actualización.
 5. **R5 · Compatibilidad.** Las reglas son opcionales: un perfil guardado sin reglas sigue siendo válido, y `get_profile` devuelve la lista vacía.
+6. **R6 · Tipo desconocido.** Una regla de un tipo que la API no conoce no traba el guardado: se guarda como informativa (solo texto) y la respuesta avisa que todavía no tiene chequeo automático.
+7. **R7 · Ids estables.** Al volver a guardar el perfil, una regla que no cambió de sentido conserva su id, para que lo que el Book guarda por regla (por ejemplo, un aviso descartado) no se pierda.
 
 ### Contrato con los clientes
 
@@ -55,15 +57,39 @@ Tipos que usa hoy el Book (schema 1):
 | `save_profile` | Acepta `rules` opcional: lista de `{id, type, text, ...params}` |
 | `get_profile` | Devuelve `rules` y `updatedAt` |
 
+### Fases
+
+| Fase | Entrega | Hecho cuando |
+| --- | --- | --- |
+| 1 · Reglas en el perfil | R1–R7 | El Book lee las reglas de `get_profile` y se borra su copia en `profilerules` |
+
+### Criterios de aceptación
+
+_Fixtures sintéticos (repo público)._
+
+- [ ] **AC-PRR-1** · Se guarda un perfil con 3 reglas: `trim` (trigger +50%, trimPct 25), `exit` (tickers [AAA], deadline 2027-03-31) y `capacity` (monthly 1.500) → `get_profile` devuelve las mismas 3 reglas y el `updatedAt` del guardado. *(R1, R4)*
+- [ ] **AC-PRR-2** · Un `trim` sin trimPct → el guardado se rechaza entero, el error nombra el id de la regla y el campo, y el perfil anterior queda igual. *(R3)*
+- [ ] **AC-PRR-3** · Un perfil guardado sin `rules` es válido y `get_profile` devuelve `rules: []`. *(R5)*
+- [ ] **AC-PRR-4** · Una regla de tipo `quarterly-review` → se guarda como informativa con su texto y la respuesta incluye el aviso. *(R6)*
+- [ ] **AC-PRR-5** · La descripción de `save_profile` le indica al LLM que muestre las reglas junto al perfil antes de guardar y que reuse los ids de las reglas que no cambiaron. *(R2, R7)*
+
+### Decisiones
+
+| Fecha | Decisión | Por qué |
+| --- | --- | --- |
+| 2026-12-13 | Sin tipo `allocation`: los pesos salen de `get_targets` | Una sola fuente de verdad (Brian, H1) |
+| 2026-12-14 | Sin tipo `dca`: aporte por activo = `capacity` × target % | Si cambian los targets, cambia el DCA; una sola fuente (Brian, H2) |
+| 2026-12-14 | Tipo desconocido se guarda como informativo y se avisa | No trabar el guardado del perfil (Brian, H3) |
+
 ### Hallazgos de la review (2026-12-13)
 
 - **H1 · `allocation` duplica los targets.** ✓ Resuelto 2026-12-13 (Brian): una sola fuente de verdad. `allocation` no es un tipo de regla; los pesos objetivo se leen de `get_targets`.
 - **H2 · `dca` y el plan DCA.** ✓ Resuelto 2026-12-14 (Brian): no hay regla `dca`. El aporte por activo se deduce: aporte mensual total (`capacity`) × target % de `get_targets`. Si cambian los targets, cambia el DCA solo; una sola fuente.
-- **H3 · Tipo desconocido.** ⚑ Si el LLM manda un tipo que la API no conoce, ¿se rechaza o se guarda como informativo? Propuesta: se guarda como informativo (solo texto) y se avisa. Así no se pierde nada y el usuario sigue en control.
-- **H4 · Ids estables.** Si el Book guarda algo por regla (por ejemplo, un aviso descartado), el id tiene que sobrevivir a un nuevo guardado del perfil. Propuesta: el LLM reusa el id de una regla que no cambió de sentido.
+- **H3 · Tipo desconocido.** ✓ Resuelto 2026-12-14 (Brian): se guarda como informativo y se avisa (R6).
+- **H4 · Ids estables.** ✓ Resuelto: el LLM reusa el id de una regla que no cambió de sentido (R7).
 - **H5 · Evaluar las reglas.** Que la API calcule cuándo dispara una regla (por ejemplo, un `trim` a +50%) es el paso siguiente de "Actionable rules". Queda fuera de esta feature.
 
-**Gate → Definition of Ready:** pendiente (H3–H4, faltan AC y fases).
+**Gate → Definition of Ready:** cumplida (2026-12-14).
 
 ---
 
@@ -77,4 +103,4 @@ Pendiente del agente. Insumo: tamaño estimado chico (un campo JSON en `investor
 
 | Fase | Estado | PR |
 | --- | --- | --- |
-| 1 · Reglas en el perfil | Producto | — |
+| 1 · Reglas en el perfil | Ready | — |
