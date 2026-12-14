@@ -37,7 +37,7 @@ No REST endpoint — MCP-only (the connector only exists in the Claude app).
 6. **R6 · Fee (buys only).** Read from `destination.fee` (crypto units), never a fixed %. `FeesEur = source.amount × fee ÷ (destination.amount + fee)`; `SharePrice = (source.amount − FeesEur) ÷ shares`, so total cost = `source.amount` exactly (fee included once, not double-counted). Fee is **not** stored on sells yet — open question below.
 7. **R7 · Securities.** BTC/ETH/SOL/LINK → `{TICKER}-EUR`; HYPE → `HYPE32196-USD` (no `HYPE-EUR` on Yahoo), valued in EUR via `Security.QuoteCurrency` + `FrankfurterFxClient`. A currency with no mapped security → `errors`, doesn't block the rest of the batch.
 8. **R8 · Broker.** Every `Transaction` and `CashBalance` row has a `Broker` (`SupportedBrokers`: `"Trade Republic"`, `"Revolut X"`). Existing data backfilled to Trade Republic.
-9. **R9 · Cash.** Revolut X EUR cash is set via `set_cash_balance(broker: "Revolut X")` from `revx_get_balances` — buys are paid from the Revolut X cash account itself, so importing a buy does not debit it.
+9. **R9 · No Revolut X cash.** The money lives in the user's Revolut account (outside Babylon) and crypto lands directly in Revolut X, so Revolut X has no cash of its own to track: its `CashBalance` stays at 0 and importing a buy debits no broker's cash. Decided 2026-12-09.
 10. **R10 · FIFO per broker.** A sell on Revolut X only ever consumes Revolut X lots for that security — never Trade Republic's.
 
 ## Fee math example (AC-RVX-4)
